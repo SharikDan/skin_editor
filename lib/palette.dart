@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 class SkinPalette {
-  // Базовые цвета из ТЗ
   static const Map<String, Color> defaults = {
     'K': Color(0xFF0E0710),
     'P': Color(0xFF1F0D17),
@@ -16,9 +15,9 @@ class SkinPalette {
   };
 
   static String toHex(Color c) {
-    final r = (c.red).toRadixString(16).padLeft(2, '0');
-    final g = (c.green).toRadixString(16).padLeft(2, '0');
-    final b = (c.blue).toRadixString(16).padLeft(2, '0');
+    final r = c.red.toRadixString(16).padLeft(2, '0');
+    final g = c.green.toRadixString(16).padLeft(2, '0');
+    final b = c.blue.toRadixString(16).padLeft(2, '0');
     return '#${(r + g + b).toUpperCase()}';
   }
 

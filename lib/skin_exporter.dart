@@ -1,5 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
+import 'dart:ui';
+
 import 'package:image/image.dart' as img;
 import 'package:path_provider/path_provider.dart';
 
@@ -20,10 +22,10 @@ class SkinExporter {
           image.setPixelRgba(
             x,
             y,
-            (c.red * 255).round(),
-            (c.green * 255).round(),
-            (c.blue * 255).round(),
-            (c.alpha * 255).round(),
+            c.red,
+            c.green,
+            c.blue,
+            c.alpha,
           );
         }
       }
@@ -31,7 +33,9 @@ class SkinExporter {
 
     final bytes = Uint8List.fromList(img.encodePng(image));
     final dir = await getApplicationDocumentsDirectory();
-    final file = File('${dir.path}/skin_${DateTime.now().millisecondsSinceEpoch}.png');
+    final file = File(
+      '${dir.path}/skin_${DateTime.now().millisecondsSinceEpoch}.png',
+    );
     await file.writeAsBytes(bytes);
     return file;
   }

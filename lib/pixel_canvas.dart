@@ -25,8 +25,6 @@ class PixelCanvas extends StatefulWidget {
 }
 
 class _PixelCanvasState extends State<PixelCanvas> {
-  double _scale = 8.0;
-
   void _paintAt(Offset local, Size box) {
     final cell = box.width / widget.size;
     final x = (local.dx / cell).floor();
@@ -59,7 +57,6 @@ class _PixelCanvasState extends State<PixelCanvas> {
             painter: _PixelPainter(
               size: widget.size,
               pixels: widget.pixels,
-              scale: _scale,
             ),
           ),
         );
@@ -71,9 +68,8 @@ class _PixelCanvasState extends State<PixelCanvas> {
 class _PixelPainter extends CustomPainter {
   final int size;
   final List<Color?> pixels;
-  final double scale;
 
-  _PixelPainter({required this.size, required this.pixels, required this.scale});
+  _PixelPainter({required this.size, required this.pixels});
 
   @override
   void paint(Canvas canvas, Size canvasSize) {
@@ -91,10 +87,10 @@ class _PixelPainter extends CustomPainter {
       }
     }
 
-    // сетка
     final grid = Paint()
       ..color = Colors.white.withOpacity(0.08)
       ..strokeWidth = 0.5;
+
     for (var i = 0; i <= size; i++) {
       final d = i * cell;
       canvas.drawLine(Offset(d, 0), Offset(d, canvasSize.height), grid);

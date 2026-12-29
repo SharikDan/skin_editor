@@ -1,6 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_colorpicker/flutter_colorpicker.dart';
-import 'package:share_plus/share_plus.dart';
 import 'palette.dart';
 import 'pixel_canvas.dart';
 import 'skin_exporter.dart';
@@ -51,7 +49,10 @@ class _EditorScreenState extends State<EditorScreen> {
           decoration: const InputDecoration(hintText: '#RRGGBB'),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Отмена')),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Отмена'),
+          ),
           TextButton(
             onPressed: () {
               final c = SkinPalette.fromHex(controller.text);
@@ -84,7 +85,10 @@ class _EditorScreenState extends State<EditorScreen> {
             tooltip: 'Слой Overlay',
             onPressed: () => setState(() => _showOverlay = !_showOverlay),
           ),
-          IconButton(icon: const Icon(Icons.save), onPressed: _export),
+          IconButton(
+            icon: const Icon(Icons.save),
+            onPressed: _export,
+          ),
         ],
       ),
       body: Column(
@@ -118,18 +122,39 @@ class _EditorScreenState extends State<EditorScreen> {
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         IconButton(
-          icon: Icon(Icons.brush, color: _eraser || _picker ? null : Colors.red),
-          onPressed: () => setState(() { _eraser = false; _picker = false; }),
+          icon: Icon(
+            Icons.brush,
+            color: _eraser || _picker ? null : Colors.red,
+          ),
+          onPressed: () => setState(() {
+            _eraser = false;
+            _picker = false;
+          }),
         ),
         IconButton(
-          icon: Icon(Icons.cleaning_services, color: _eraser ? Colors.red : null),
-          onPressed: () => setState(() { _eraser = true; _picker = false; }),
+          icon: Icon(
+            Icons.cleaning_services,
+            color: _eraser ? Colors.red : null,
+          ),
+          onPressed: () => setState(() {
+            _eraser = true;
+            _picker = false;
+          }),
         ),
         IconButton(
-          icon: Icon(Icons.colorize, color: _picker ? Colors.red : null),
-          onPressed: () => setState(() { _picker = true; _eraser = false; }),
+          icon: Icon(
+            Icons.colorize,
+            color: _picker ? Colors.red : null,
+          ),
+          onPressed: () => setState(() {
+            _picker = true;
+            _eraser = false;
+          }),
         ),
-        IconButton(icon: const Icon(Icons.tag), onPressed: _pickHex),
+        IconButton(
+          icon: const Icon(Icons.tag),
+          onPressed: _pickHex,
+        ),
       ],
     );
   }
@@ -159,7 +184,10 @@ class _EditorScreenState extends State<EditorScreen> {
                 borderRadius: BorderRadius.circular(8),
               ),
               alignment: Alignment.bottomCenter,
-              child: Text(e.key, style: const TextStyle(color: Colors.white, fontSize: 12)),
+              child: Text(
+                e.key,
+                style: const TextStyle(color: Colors.white, fontSize: 12),
+              ),
             ),
           );
         },
