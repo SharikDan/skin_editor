@@ -46,7 +46,6 @@ class _SkinPreview3DState extends State<SkinPreview3D>
   @override
   void didUpdateWidget(covariant SkinPreview3D oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // ✅ ИСПРАВЛЕНО: перестраиваем текстуру при изменении данных
     if (oldWidget.base != widget.base || oldWidget.overlay != widget.overlay) {
       _buildTexture();
     }
@@ -59,10 +58,10 @@ class _SkinPreview3DState extends State<SkinPreview3D>
     super.dispose();
   }
 
+  // ✅ ИСПРАВЛЕНО: добавлен await для ImmutableBuffer.fromUint8List
   Future<void> _buildTexture() async {
-    // ✅ ИСПРАВЛЕНО: используем прямой подход через ImageDescriptor
     final pixels = Uint8List(64 * 64 * 4);
-    
+
     for (int y = 0; y < 64; y++) {
       for (int x = 0; x < 64; x++) {
         final overlayColor = widget.overlay[y][x];
@@ -70,7 +69,7 @@ class _SkinPreview3DState extends State<SkinPreview3D>
         final color = (overlayColor != null && overlayColor.alpha > 0)
             ? overlayColor
             : baseColor;
-        
+
         final idx = (y * 64 + x) * 4;
         if (color != null && color.alpha > 0) {
           pixels[idx] = color.red;
@@ -86,14 +85,15 @@ class _SkinPreview3DState extends State<SkinPreview3D>
       }
     }
 
-    final descriptor = ui.ImmutableBuffer.fromUint8List(pixels);
+    // ✅ await для асинхронного fromUint8List
+    final descriptor = await ui.ImmutableBuffer.fromUint8List(pixels);
     final imageDescriptor = ui.ImageDescriptor.raw(
       descriptor,
       width: 64,
       height: 64,
       pixelFormat: ui.PixelFormat.rgba8888,
     );
-    
+
     final codec = await imageDescriptor.instantiateCodec();
     final frame = await codec.getNextFrame();
     final newImage = frame.image;
@@ -181,11 +181,18 @@ class _Skin3DPainter extends CustomPainter {
   }
 
   List<_Face> _buildBoxFaces({
-    required double cx, required double cy, required double cz,
-    required double w, required double h, required double d,
-    required Rect uvTop, required Rect uvBottom,
-    required Rect uvRight, required Rect uvFront,
-    required Rect uvLeft, required Rect uvBack,
+    required double cx,
+    required double cy,
+    required double cz,
+    required double w,
+    required double h,
+    required double d,
+    required Rect uvTop,
+    required Rect uvBottom,
+    required Rect uvRight,
+    required Rect uvFront,
+    required Rect uvLeft,
+    required Rect uvBack,
   }) {
     final hw = w / 2, hh = h / 2, hd = d / 2;
     final v0 = _Vec3(cx - hw, cy + hh, cz - hd);
@@ -222,7 +229,8 @@ class _Skin3DPainter extends CustomPainter {
         ),
         textDirection: TextDirection.ltr,
       )..layout();
-      tp.paint(canvas, Offset(size.width / 2 - tp.width / 2, size.height / 2 - tp.height / 2));
+      tp.paint(
+          canvas, Offset(size.width / 2 - tp.width / 2, size.height / 2 - tp.height / 2));
       return;
     }
 
@@ -232,7 +240,6 @@ class _Skin3DPainter extends CustomPainter {
 
     final allFaces = <_Face>[];
 
-    // Голова
     allFaces.addAll(_buildBoxFaces(
       cx: 0, cy: 20, cz: 0, w: 8, h: 8, d: 8,
       uvTop: const Rect.fromLTWH(8, 0, 8, 8),
@@ -243,7 +250,6 @@ class _Skin3DPainter extends CustomPainter {
       uvBack: const Rect.fromLTWH(24, 8, 8, 8),
     ));
 
-    // Торс
     allFaces.addAll(_buildBoxFaces(
       cx: 0, cy: 10, cz: 0, w: 8, h: 12, d: 4,
       uvTop: const Rect.fromLTWH(20, 16, 8, 4),
@@ -254,7 +260,6 @@ class _Skin3DPainter extends CustomPainter {
       uvBack: const Rect.fromLTWH(32, 20, 8, 12),
     ));
 
-    // Правая рука
     allFaces.addAll(_buildBoxFaces(
       cx: -6, cy: 10, cz: 0, w: 4, h: 12, d: 4,
       uvTop: const Rect.fromLTWH(44, 16, 4, 4),
@@ -265,7 +270,6 @@ class _Skin3DPainter extends CustomPainter {
       uvBack: const Rect.fromLTWH(52, 20, 4, 12),
     ));
 
-    // Левая рука
     allFaces.addAll(_buildBoxFaces(
       cx: 6, cy: 10, cz: 0, w: 4, h: 12, d: 4,
       uvTop: const Rect.fromLTWH(36, 48, 4, 4),
@@ -276,7 +280,6 @@ class _Skin3DPainter extends CustomPainter {
       uvBack: const Rect.fromLTWH(44, 52, 4, 12),
     ));
 
-    // Правая нога
     allFaces.addAll(_buildBoxFaces(
       cx: -2, cy: -2, cz: 0, w: 4, h: 12, d: 4,
       uvTop: const Rect.fromLTWH(4, 16, 4, 4),
@@ -287,7 +290,6 @@ class _Skin3DPainter extends CustomPainter {
       uvBack: const Rect.fromLTWH(12, 20, 4, 12),
     ));
 
-    // Левая нога
     allFaces.addAll(_buildBoxFaces(
       cx: 2, cy: -2, cz: 0, w: 4, h: 12, d: 4,
       uvTop: const Rect.fromLTWH(20, 48, 4, 4),
@@ -300,7 +302,8 @@ class _Skin3DPainter extends CustomPainter {
 
     final transformedFaces = allFaces.map((face) {
       final rotated = face.vertices.map(_rotate).toList();
-      final avgZ = rotated.fold<double>(0, (sum, v) => sum + v.z) / rotated.length;
+      final avgZ =
+          rotated.fold<double>(0, (sum, v) => sum + v.z) / rotated.length;
       return _Face(rotated, face.uvRect, avgZ);
     }).toList();
 
@@ -311,7 +314,8 @@ class _Skin3DPainter extends CustomPainter {
     }
   }
 
-  void _drawTexturedQuad(Canvas canvas, _Face face, double cx, double cy, double scale) {
+  void _drawTexturedQuad(
+      Canvas canvas, _Face face, double cx, double cy, double scale) {
     final p0 = _project(face.vertices[0], cx, cy, scale);
     final p1 = _project(face.vertices[1], cx, cy, scale);
     final p2 = _project(face.vertices[2], cx, cy, scale);
