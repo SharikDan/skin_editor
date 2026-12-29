@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import 'palette.dart';
 import 'pixel_canvas.dart';
 import 'skin_exporter.dart';
+import 'skin_preview_3d.dart';
 
 class _HistoryEntry {
   final List<List<Color?>> base;
@@ -48,6 +49,9 @@ class _EditorScreenState extends State<EditorScreen> {
 
   List<List<Color?>>? _baseBeforeStroke;
   List<List<Color?>>? _overlayBeforeStroke;
+
+  // Фирменный неоновый красный
+  static const Color _neonRed = Color(0xFFFF003C);
 
   @override
   void initState() {
@@ -121,7 +125,7 @@ class _EditorScreenState extends State<EditorScreen> {
 
   void _drawPixel(int x, int y, Color color) {
     final targetLayer = _showOverlay ? _overlay : _base;
-    
+
     if (_eraser) {
       targetLayer[y][x] = null;
     } else {
@@ -142,12 +146,12 @@ class _EditorScreenState extends State<EditorScreen> {
 
   void _requestFill(int startX, int startY) {
     if (!_fill) return;
-    
+
     final targetLayer = _showOverlay ? _overlay : _base;
     final targetColor = targetLayer[startY][startX];
-    
+
     if (targetColor == _color) return;
-    
+
     _floodFill(startX, startY, targetColor, _color, targetLayer);
     _saveState();
     setState(() {});
@@ -155,25 +159,25 @@ class _EditorScreenState extends State<EditorScreen> {
 
   void _floodFill(int startX, int startY, Color? targetColor, Color fillColor, List<List<Color?>> layer) {
     if (targetColor == fillColor) return;
-    
-    final width = 64;
-    final height = 64;
+
+    const width = 64;
+    const height = 64;
     final stack = <(int, int)>[(startX, startY)];
-    final visited = Set<String>();
-    
+    final visited = <String>{};
+
     while (stack.isNotEmpty) {
       final (x, y) = stack.removeLast();
       final key = '$x,$y';
-      
+
       if (visited.contains(key)) continue;
       if (x < 0 || x >= width || y < 0 || y >= height) continue;
-      
+
       final currentColor = layer[y][x];
       if (currentColor != targetColor) continue;
-      
+
       visited.add(key);
       layer[y][x] = fillColor;
-      
+
       stack.add((x + 1, y));
       stack.add((x - 1, y));
       stack.add((x, y + 1));
@@ -189,8 +193,7 @@ class _EditorScreenState extends State<EditorScreen> {
       final decoded = img.decodeImage(bytes);
       if (decoded != null) {
         final resized = img.copyResize(decoded, width: 64, height: 64);
-        
-        // Корректная асинхронная конвертация img.Image в ui.Image
+
         ui.decodeImageFromPixels(
           resized.getBytes(),
           resized.width,
@@ -317,11 +320,52 @@ class _EditorScreenState extends State<EditorScreen> {
     }
   }
 
+  void _show3DPreview() {
+    showDialog(
+      context: context,
+      builder: (context) => Dialog(
+        backgroundColor: const Color(0xFF1A1A1A),
+        child: SizedBox(
+          width: double.maxFinite,
+          height: MediaQuery.of(context).size.height * 0.8,
+          child: Column(
+            children: [
+              AppBar(
+                title: const Text('3D Превью'),
+                backgroundColor: Colors.transparent,
+                elevation: 0,
+                foregroundColor: _neonRed,
+                leading: IconButton(
+                  icon: const Icon(Icons.close),
+                  onPressed: () => Navigator.pop(context),
+                ),
+              ),
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                child: Text(
+                  'Свайпай для вращения',
+                  style: TextStyle(color: Colors.white70, fontSize: 13),
+                ),
+              ),
+              Expanded(
+                child: SkinPreview3D(base: _base, overlay: _overlay),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Skin Editor'),
+        title: const Text(
+          'Skin Editor',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
+        foregroundColor: _neonRed,
         actions: [
           IconButton(
             icon: const Icon(Icons.undo),
@@ -353,6 +397,7 @@ class _EditorScreenState extends State<EditorScreen> {
             tooltip: 'Сетка',
           ),
           PopupMenuButton<String>(
+            icon: const Icon(Icons.more_vert),
             onSelected: (value) {
               switch (value) {
                 case 'reference':
@@ -364,6 +409,9 @@ class _EditorScreenState extends State<EditorScreen> {
                 case 'hex':
                   _pickHex();
                   break;
+                case 'preview3d':
+                  _show3DPreview();
+                  break;
                 case 'export':
                   _export();
                   break;
@@ -373,6 +421,7 @@ class _EditorScreenState extends State<EditorScreen> {
               PopupMenuItem(value: 'reference', child: Text('Загрузить референс')),
               PopupMenuItem(value: 'opacity', child: Text('Прозрачность референса')),
               PopupMenuItem(value: 'hex', child: Text('Ввести HEX цвет')),
+              PopupMenuItem(value: 'preview3d', child: Text('3D Превью')),
               PopupMenuItem(value: 'export', child: Text('Экспорт PNG')),
             ],
           ),
@@ -386,7 +435,7 @@ class _EditorScreenState extends State<EditorScreen> {
                 padding: const EdgeInsets.all(16),
                 child: PixelCanvas(
                   pixels: _showOverlay ? _overlay : _base,
-                  referenceImage: _referenceUiImage, // Передаём ui.Image?
+                  referenceImage: _referenceUiImage,
                   referenceOpacity: _referenceOpacity,
                   showGrid: _showGrid,
                   showUvTemplate: _showUvTemplate,
@@ -412,51 +461,87 @@ class _EditorScreenState extends State<EditorScreen> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
         children: [
-          IconButton(
-            icon: Icon(Icons.edit, color: !_eraser && !_picker && !_fill ? Colors.blue : null),
-            onPressed: () {
+          _buildToolButton(
+            icon: Icons.edit,
+            tooltip: 'Карандаш',
+            isActive: !_eraser && !_picker && !_fill,
+            onTap: () {
               setState(() {
                 _eraser = false;
                 _picker = false;
                 _fill = false;
               });
             },
-            tooltip: 'Карандаш',
           ),
-          IconButton(
-            icon: Icon(Icons.delete, color: _eraser ? Colors.blue : null),
-            onPressed: () {
+          _buildToolButton(
+            icon: Icons.delete,
+            tooltip: 'Ластик',
+            isActive: _eraser,
+            onTap: () {
               setState(() {
                 _eraser = true;
                 _picker = false;
                 _fill = false;
               });
             },
-            tooltip: 'Ластик',
           ),
-          IconButton(
-            icon: Icon(Icons.colorize, color: _picker ? Colors.blue : null),
-            onPressed: () {
+          _buildToolButton(
+            icon: Icons.colorize,
+            tooltip: 'Пипетка',
+            isActive: _picker,
+            onTap: () {
               setState(() {
                 _picker = true;
                 _eraser = false;
                 _fill = false;
               });
             },
-            tooltip: 'Пипетка',
           ),
-          IconButton(
-            icon: Icon(Icons.format_color_fill, color: _fill ? Colors.blue : null),
-            onPressed: () {
+          _buildToolButton(
+            icon: Icons.format_color_fill,
+            tooltip: 'Заливка',
+            isActive: _fill,
+            onTap: () {
               setState(() {
                 _fill = true;
                 _eraser = false;
                 _picker = false;
               });
             },
-            tooltip: 'Заливка',
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildToolButton({
+    required IconData icon,
+    required String tooltip,
+    required bool isActive,
+    required VoidCallback onTap,
+  }) {
+    return Container(
+      decoration: BoxDecoration(
+        color: isActive ? _neonRed.withOpacity(0.15) : Colors.transparent,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: isActive ? _neonRed : Colors.white24,
+          width: isActive ? 2 : 1,
+        ),
+        boxShadow: isActive
+            ? [
+                BoxShadow(
+                  color: _neonRed.withOpacity(0.5),
+                  blurRadius: 8,
+                  spreadRadius: 1,
+                ),
+              ]
+            : null,
+      ),
+      child: IconButton(
+        icon: Icon(icon, color: isActive ? _neonRed : Colors.white70),
+        onPressed: onTap,
+        tooltip: tooltip,
       ),
     );
   }
@@ -464,6 +549,9 @@ class _EditorScreenState extends State<EditorScreen> {
   Widget _buildPalette() {
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 8),
+      decoration: const BoxDecoration(
+        border: Border(top: BorderSide(color: Colors.white12)),
+      ),
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: Row(
@@ -486,10 +574,19 @@ class _EditorScreenState extends State<EditorScreen> {
                   decoration: BoxDecoration(
                     color: entry.value,
                     border: Border.all(
-                      color: isSelected ? Colors.blue : Colors.grey,
+                      color: isSelected ? _neonRed : Colors.grey.shade700,
                       width: isSelected ? 3 : 1,
                     ),
-                    borderRadius: BorderRadius.circular(4),
+                    borderRadius: BorderRadius.circular(6),
+                    boxShadow: isSelected
+                        ? [
+                            BoxShadow(
+                              color: _neonRed.withOpacity(0.6),
+                              blurRadius: 8,
+                              spreadRadius: 1,
+                            ),
+                          ]
+                        : null,
                   ),
                   child: isSelected
                       ? const Icon(Icons.check, color: Colors.white, size: 20)
@@ -498,7 +595,7 @@ class _EditorScreenState extends State<EditorScreen> {
               );
             }).toList(),
             IconButton(
-              icon: const Icon(Icons.tag),
+              icon: Icon(Icons.tag, color: _neonRed),
               onPressed: _pickHex,
               tooltip: 'Ввести HEX',
             ),
