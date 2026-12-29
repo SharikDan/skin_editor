@@ -125,8 +125,9 @@ class SkinAi {
     );
   }
 
+  // ✅ ПАРАМЕТР НАЗВАН `analysis` (совпадает с вызовом в editor_screen.dart)
   static List<List<Color?>> generate({
-    required AiAnalysis a,
+    required AiAnalysis analysis,
     required int width,
     required int height,
     int seed = 0,
@@ -144,88 +145,88 @@ class SkinAi {
 
     // ГОЛОВА (front 8,8-15,15)
     fill(8, 8, 15, 15, (x, y) {
-      if (y <= 10) return a.hair;
-      if (x == 8 || x == 15) return a.hair;
-      if ((x == 10 || x == 13) && y == 11) return a.accent;
-      if ((x == 10 || x == 13) && y == 12) return a.shadow;
-      if ((x == 9 || x == 14) && y == 12) return _mix(a.skinTone, a.accent, 0.35);
-      return a.skinTone;
+      if (y <= 10) return analysis.hair;
+      if (x == 8 || x == 15) return analysis.hair;
+      if ((x == 10 || x == 13) && y == 11) return analysis.accent;
+      if ((x == 10 || x == 13) && y == 12) return analysis.shadow;
+      if ((x == 9 || x == 14) && y == 12) return _mix(analysis.skinTone, analysis.accent, 0.35);
+      return analysis.skinTone;
     });
-    fill(8, 0, 15, 7, (x, y) => a.hair);
-    fill(16, 0, 23, 7, (x, y) => a.hair);
-    fill(0, 8, 7, 15, (x, y) => a.hair);
-    fill(16, 8, 23, 15, (x, y) => a.hair);
-    fill(24, 8, 31, 15, (x, y) => a.hair);
+    fill(8, 0, 15, 7, (x, y) => analysis.hair);
+    fill(16, 0, 23, 7, (x, y) => analysis.hair);
+    fill(0, 8, 7, 15, (x, y) => analysis.hair);
+    fill(16, 8, 23, 15, (x, y) => analysis.hair);
+    fill(24, 8, 31, 15, (x, y) => analysis.hair);
 
     // ТОРС (front 20,20-27,31)
     fill(20, 20, 27, 31, (x, y) {
-      if (y == 20) return a.accent;
-      if (x == 23 || x == 24) return a.accent;
-      if (y == 31) return a.shadow;
-      return a.clothing;
+      if (y == 20) return analysis.accent;
+      if (x == 23 || x == 24) return analysis.accent;
+      if (y == 31) return analysis.shadow;
+      return analysis.clothing;
     });
     fill(32, 20, 39, 31, (x, y) {
-      if (x >= 34 && x <= 38 && y >= 24 && y <= 26 && ((x + y) % 3 != 0)) return a.accent;
-      return a.clothing;
+      if (x >= 34 && x <= 38 && y >= 24 && y <= 26 && ((x + y) % 3 != 0)) return analysis.accent;
+      return analysis.clothing;
     });
-    fill(16, 20, 19, 31, (x, y) => a.clothing);
-    fill(28, 20, 31, 31, (x, y) => a.clothing);
-    fill(20, 16, 27, 19, (x, y) => a.clothing);
-    fill(28, 16, 35, 19, (x, y) => a.clothing);
+    fill(16, 20, 19, 31, (x, y) => analysis.clothing);
+    fill(28, 20, 31, 31, (x, y) => analysis.clothing);
+    fill(20, 16, 27, 19, (x, y) => analysis.clothing);
+    fill(28, 16, 35, 19, (x, y) => analysis.clothing);
 
     // РУКИ
     fill(44, 20, 47, 31, (x, y) {
-      if (y >= 30) return a.skinTone;
-      if (y == 24) return a.accent;
-      return a.clothing;
+      if (y >= 30) return analysis.skinTone;
+      if (y == 24) return analysis.accent;
+      return analysis.clothing;
     });
-    fill(40, 20, 43, 31, (x, y) => a.clothing);
-    fill(48, 20, 51, 31, (x, y) => a.clothing);
-    fill(52, 20, 55, 31, (x, y) => a.clothing);
-    fill(44, 16, 47, 19, (x, y) => a.clothing);
-    fill(48, 16, 51, 19, (x, y) => a.clothing);
+    fill(40, 20, 43, 31, (x, y) => analysis.clothing);
+    fill(48, 20, 51, 31, (x, y) => analysis.clothing);
+    fill(52, 20, 55, 31, (x, y) => analysis.clothing);
+    fill(44, 16, 47, 19, (x, y) => analysis.clothing);
+    fill(48, 16, 51, 19, (x, y) => analysis.clothing);
 
     fill(52, 52, 55, 63, (x, y) {
-      if (y >= 62) return a.skinTone;
-      if (y == 56) return a.accent;
-      return a.clothing;
+      if (y >= 62) return analysis.skinTone;
+      if (y == 56) return analysis.accent;
+      return analysis.clothing;
     });
-    fill(48, 52, 51, 63, (x, y) => a.clothing);
-    fill(56, 52, 59, 63, (x, y) => a.clothing);
-    fill(60, 52, 63, 63, (x, y) => a.clothing);
-    fill(52, 48, 55, 51, (x, y) => a.clothing);
-    fill(56, 48, 59, 51, (x, y) => a.clothing);
+    fill(48, 52, 51, 63, (x, y) => analysis.clothing);
+    fill(56, 52, 59, 63, (x, y) => analysis.clothing);
+    fill(60, 52, 63, 63, (x, y) => analysis.clothing);
+    fill(52, 48, 55, 51, (x, y) => analysis.clothing);
+    fill(56, 48, 59, 51, (x, y) => analysis.clothing);
 
     // НОГИ
     fill(4, 20, 7, 31, (x, y) {
-      if (y >= 24 && y <= 25) return a.skinTone;
-      if (y >= 28 && y <= 29) return a.skinTone;
+      if (y >= 24 && y <= 25) return analysis.skinTone;
+      if (y >= 28 && y <= 29) return analysis.skinTone;
       if (y == 31) return const Color(0xFFFAF3F7);
-      return a.clothing;
+      return analysis.clothing;
     });
-    fill(0, 20, 3, 31, (x, y) => a.clothing);
-    fill(8, 20, 11, 31, (x, y) => a.clothing);
-    fill(12, 20, 15, 31, (x, y) => a.clothing);
-    fill(4, 16, 7, 19, (x, y) => a.clothing);
-    fill(8, 16, 11, 19, (x, y) => a.clothing);
+    fill(0, 20, 3, 31, (x, y) => analysis.clothing);
+    fill(8, 20, 11, 31, (x, y) => analysis.clothing);
+    fill(12, 20, 15, 31, (x, y) => analysis.clothing);
+    fill(4, 16, 7, 19, (x, y) => analysis.clothing);
+    fill(8, 16, 11, 19, (x, y) => analysis.clothing);
 
     fill(20, 52, 23, 63, (x, y) {
-      if (y >= 56 && y <= 57) return a.skinTone;
-      if (y >= 60 && y <= 61) return a.skinTone;
+      if (y >= 56 && y <= 57) return analysis.skinTone;
+      if (y >= 60 && y <= 61) return analysis.skinTone;
       if (y == 63) return const Color(0xFFFAF3F7);
-      return a.clothing;
+      return analysis.clothing;
     });
-    fill(16, 52, 19, 63, (x, y) => a.clothing);
-    fill(24, 52, 27, 63, (x, y) => a.clothing);
-    fill(28, 52, 31, 63, (x, y) => a.clothing);
-    fill(20, 48, 23, 51, (x, y) => a.clothing);
-    fill(24, 48, 27, 51, (x, y) => a.clothing);
+    fill(16, 52, 19, 63, (x, y) => analysis.clothing);
+    fill(24, 52, 27, 63, (x, y) => analysis.clothing);
+    fill(28, 52, 31, 63, (x, y) => analysis.clothing);
+    fill(20, 48, 23, 51, (x, y) => analysis.clothing);
+    fill(24, 48, 27, 51, (x, y) => analysis.clothing);
 
     // Случайный шум на торсе для живости
     for (int i = 0; i < 14; i++) {
       final x = 20 + rng.nextInt(8);
       final y = 21 + rng.nextInt(10);
-      px[y][x] = _mix(a.clothing, a.shadow, 0.5);
+      px[y][x] = _mix(analysis.clothing, analysis.shadow, 0.5);
     }
 
     return px;
