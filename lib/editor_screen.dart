@@ -34,7 +34,7 @@ class _EditorScreenState extends State<EditorScreen> {
   String _activeBodyPart = 'Всё';
 
   ui.Image? _referenceUiImage;
-  img.Image? _referenceRawImage;
+  img.Image? _referenceRawImage; // Хранит оригинал для ИИ
   double _referenceOpacity = 0.5;
 
   final List<_HistoryEntry> _history = [];
@@ -73,10 +73,7 @@ class _EditorScreenState extends State<EditorScreen> {
       _overlay.map((row) => List<Color?>.from(row)).toList(),
     ));
     final entry = _history.removeLast();
-    setState(() {
-      _base = entry.base;
-      _overlay = entry.overlay;
-    });
+    setState(() { _base = entry.base; _overlay = entry.overlay; });
   }
 
   void _redo() {
@@ -86,10 +83,7 @@ class _EditorScreenState extends State<EditorScreen> {
       _overlay.map((row) => List<Color?>.from(row)).toList(),
     ));
     final entry = _future.removeLast();
-    setState(() {
-      _base = entry.base;
-      _overlay = entry.overlay;
-    });
+    setState(() { _base = entry.base; _overlay = entry.overlay; });
   }
 
   void _startStroke() {
@@ -102,8 +96,7 @@ class _EditorScreenState extends State<EditorScreen> {
       bool changed = false;
       for (int y = 0; y < 64 && !changed; y++) {
         for (int x = 0; x < 64 && !changed; x++) {
-          if (_base[y][x] != _baseBeforeStroke![y][x] ||
-              _overlay[y][x] != _overlayBeforeStroke![y][x]) {
+          if (_base[y][x] != _baseBeforeStroke![y][x] || _overlay[y][x] != _overlayBeforeStroke![y][x]) {
             changed = true;
           }
         }
@@ -164,21 +157,25 @@ class _EditorScreenState extends State<EditorScreen> {
     final picker = ImagePicker();
     final image = await picker.pickImage(source: ImageSource.gallery);
     if (image == null) return;
+    
     final bytes = await File(image.path).readAsBytes();
     final decoded = img.decodeImage(bytes);
     if (decoded == null) return;
-    final resized = img.copyResize(decoded, width: 64, height: 64);
 
+    // Гарантируем формат RGBA для корректной работы с dart:ui
+    final safeImage = decoded.format == img.Format.rgba ? decoded : img.rgba(decoded);
+
+    // ДЕКОДИМ В ОРИГИНАЛЬНОМ РАЗРЕШЕНИИ (без сжатия до 64x64!)
     ui.decodeImageFromPixels(
-      resized.getBytes(),
-      resized.width,
-      resized.height,
+      safeImage.getBytes(),
+      safeImage.width,
+      safeImage.height,
       ui.PixelFormat.rgba8888,
       (ui.Image uiImg) {
         if (mounted) {
           setState(() {
             _referenceUiImage = uiImg;
-            _referenceRawImage = resized;
+            _referenceRawImage = safeImage; // Сохраняем для ИИ-анализа
           });
         }
       },
@@ -203,9 +200,7 @@ class _EditorScreenState extends State<EditorScreen> {
       seed: DateTime.now().millisecondsSinceEpoch,
     );
 
-    setState(() {
-      _base = generated;
-    });
+    setState(() { _base = generated; });
     _saveState();
 
     if (mounted) {
@@ -230,10 +225,7 @@ class _EditorScreenState extends State<EditorScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Slider(
-                value: opacity,
-                min: 0.1,
-                max: 1.0,
-                divisions: 9,
+                value: opacity, min: 0.1, max: 1.0, divisions: 9,
                 label: '${(opacity * 100).round()}%',
                 onChanged: (value) => setDialogState(() => opacity = value),
               ),
@@ -243,10 +235,7 @@ class _EditorScreenState extends State<EditorScreen> {
         actions: [
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('Отмена')),
           TextButton(
-            onPressed: () {
-              setState(() => _referenceOpacity = opacity);
-              Navigator.pop(context);
-            },
+            onPressed: () { setState(() => _referenceOpacity = opacity); Navigator.pop(context); },
             child: const Text('OK'),
           ),
         ],
@@ -270,10 +259,7 @@ class _EditorScreenState extends State<EditorScreen> {
           TextButton(
             onPressed: () {
               try {
-                setState(() {
-                  _color = fromHex('#$hex');
-                  _drawMode = DrawMode.pencil;
-                });
+                setState(() { _color = fromHex('#$hex'); _drawMode = DrawMode.pencil; });
               } catch (_) {}
               Navigator.pop(context);
             },
@@ -369,10 +355,7 @@ class _EditorScreenState extends State<EditorScreen> {
           ),
           IconButton(
             icon: Icon(_showGrid ? Icons.grid_on : Icons.grid_off),
-            onPressed: () => setState(() {
-              _showGrid = !_showGrid;
-              if (!_showGrid) _showUvTemplate = false;
-            }),
+            onPressed: () => setState(() { _showGrid = !_showGrid; if (!_showGrid) _showUvTemplate = false; }),
           ),
           PopupMenuButton<String>(
             onSelected: (value) {
@@ -461,22 +444,16 @@ class _EditorScreenState extends State<EditorScreen> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
         children: [
-          _buildToolButton(icon: Icons.edit, tooltip: 'Карандаш', isActive: _drawMode == DrawMode.pencil,
-              onTap: () => setState(() => _drawMode = DrawMode.pencil)),
-          _buildToolButton(icon: Icons.delete, tooltip: 'Ластик', isActive: _drawMode == DrawMode.eraser,
-              onTap: () => setState(() => _drawMode = DrawMode.eraser)),
-          _buildToolButton(icon: Icons.colorize, tooltip: 'Пипетка', isActive: _drawMode == DrawMode.picker,
-              onTap: () => setState(() => _drawMode = DrawMode.picker)),
-          _buildToolButton(icon: Icons.format_color_fill, tooltip: 'Заливка', isActive: _drawMode == DrawMode.fill,
-              onTap: () => setState(() => _drawMode = DrawMode.fill)),
+          _buildToolButton(icon: Icons.edit, tooltip: 'Карандаш', isActive: _drawMode == DrawMode.pencil, onTap: () => setState(() => _drawMode = DrawMode.pencil)),
+          _buildToolButton(icon: Icons.delete, tooltip: 'Ластик', isActive: _drawMode == DrawMode.eraser, onTap: () => setState(() => _drawMode = DrawMode.eraser)),
+          _buildToolButton(icon: Icons.colorize, tooltip: 'Пипетка', isActive: _drawMode == DrawMode.picker, onTap: () => setState(() => _drawMode = DrawMode.picker)),
+          _buildToolButton(icon: Icons.format_color_fill, tooltip: 'Заливка', isActive: _drawMode == DrawMode.fill, onTap: () => setState(() => _drawMode = DrawMode.fill)),
         ],
       ),
     );
   }
 
-  Widget _buildToolButton({
-    required IconData icon, required String tooltip, required bool isActive, required VoidCallback onTap,
-  }) {
+  Widget _buildToolButton({required IconData icon, required String tooltip, required bool isActive, required VoidCallback onTap}) {
     return Container(
       decoration: BoxDecoration(
         color: isActive ? _neonRed.withOpacity(0.15) : Colors.transparent,
@@ -499,10 +476,7 @@ class _EditorScreenState extends State<EditorScreen> {
             ...SkinPalette.defaults.entries.map((entry) {
               final isSelected = _color == entry.value && _drawMode == DrawMode.pencil;
               return GestureDetector(
-                onTap: () => setState(() {
-                  _color = entry.value;
-                  _drawMode = DrawMode.pencil;
-                }),
+                onTap: () => setState(() { _color = entry.value; _drawMode = DrawMode.pencil; }),
                 child: Container(
                   margin: const EdgeInsets.symmetric(horizontal: 4),
                   width: 40, height: 40,
