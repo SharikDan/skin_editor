@@ -34,7 +34,7 @@ class _EditorScreenState extends State<EditorScreen> {
   String _activeBodyPart = 'Всё';
 
   ui.Image? _referenceUiImage;
-  img.Image? _referenceRawImage; // Хранит оригинал для ИИ
+  img.Image? _referenceRawImage;
   double _referenceOpacity = 0.5;
 
   final List<_HistoryEntry> _history = [];
@@ -153,6 +153,13 @@ class _EditorScreenState extends State<EditorScreen> {
     }
   }
 
+  // ✅ ИСПРАВЛЕНО: Корректная конвертация в RGBA для image v4
+  img.Image _convertToRgba(img.Image src) {
+    final dst = img.Image(width: src.width, height: src.height, numChannels: 4);
+    img.copyInto(dst, src); // Автоматически добавляет альфа-канал (255) к RGB
+    return dst;
+  }
+
   Future<void> _pickReference() async {
     final picker = ImagePicker();
     final image = await picker.pickImage(source: ImageSource.gallery);
@@ -162,10 +169,9 @@ class _EditorScreenState extends State<EditorScreen> {
     final decoded = img.decodeImage(bytes);
     if (decoded == null) return;
 
-    // Гарантируем формат RGBA для корректной работы с dart:ui
-    final safeImage = decoded.format == img.Format.rgba ? decoded : img.rgba(decoded);
+    // Гарантируем 4 канала (RGBA) для корректной работы с dart:ui
+    final safeImage = decoded.numChannels == 4 ? decoded : _convertToRgba(decoded);
 
-    // ДЕКОДИМ В ОРИГИНАЛЬНОМ РАЗРЕШЕНИИ (без сжатия до 64x64!)
     ui.decodeImageFromPixels(
       safeImage.getBytes(),
       safeImage.width,
@@ -175,7 +181,7 @@ class _EditorScreenState extends State<EditorScreen> {
         if (mounted) {
           setState(() {
             _referenceUiImage = uiImg;
-            _referenceRawImage = safeImage; // Сохраняем для ИИ-анализа
+            _referenceRawImage = safeImage;
           });
         }
       },
@@ -381,7 +387,6 @@ class _EditorScreenState extends State<EditorScreen> {
       ),
       body: Column(
         children: [
-          // Выбор части тела
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             color: const Color(0xFF1A1A1A),
