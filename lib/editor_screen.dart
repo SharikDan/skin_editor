@@ -73,7 +73,10 @@ class _EditorScreenState extends State<EditorScreen> {
       _overlay.map((row) => List<Color?>.from(row)).toList(),
     ));
     final entry = _history.removeLast();
-    setState(() { _base = entry.base; _overlay = entry.overlay; });
+    setState(() {
+      _base = entry.base;
+      _overlay = entry.overlay;
+    });
   }
 
   void _redo() {
@@ -83,7 +86,10 @@ class _EditorScreenState extends State<EditorScreen> {
       _overlay.map((row) => List<Color?>.from(row)).toList(),
     ));
     final entry = _future.removeLast();
-    setState(() { _base = entry.base; _overlay = entry.overlay; });
+    setState(() {
+      _base = entry.base;
+      _overlay = entry.overlay;
+    });
   }
 
   void _startStroke() {
@@ -96,7 +102,8 @@ class _EditorScreenState extends State<EditorScreen> {
       bool changed = false;
       for (int y = 0; y < 64 && !changed; y++) {
         for (int x = 0; x < 64 && !changed; x++) {
-          if (_base[y][x] != _baseBeforeStroke![y][x] || _overlay[y][x] != _overlayBeforeStroke![y][x]) {
+          if (_base[y][x] != _baseBeforeStroke![y][x] ||
+              _overlay[y][x] != _overlayBeforeStroke![y][x]) {
             changed = true;
           }
         }
@@ -153,10 +160,45 @@ class _EditorScreenState extends State<EditorScreen> {
     }
   }
 
-  // ✅ ИСПРАВЛЕНО: Корректная конвертация в RGBA для image v4
-  img.Image _convertToRgba(img.Image src) {
+  // ✅ 100% НАДЁЖНАЯ КОНВЕРТАЦИЯ В RGBA ДЛЯ IMAGE v4.1.7
+  // Работает напрямую с байтами, избегая удалённых/переименованных методов API
+  img.Image _ensureRgba(img.Image src) {
+    if (src.numChannels == 4) return src;
+    
     final dst = img.Image(width: src.width, height: src.height, numChannels: 4);
-    img.copyInto(dst, src); // Автоматически добавляет альфа-канал (255) к RGB
+    final srcBytes = src.getBytes();
+    final dstBytes = dst.getBytes();
+    int dstIdx = 0;
+    final numPixels = src.width * src.height;
+
+    if (src.numChannels == 3) {
+      int srcIdx = 0;
+      for (int i = 0; i < numPixels; i++) {
+        dstBytes[dstIdx++] = srcBytes[srcIdx++]; // R
+        dstBytes[dstIdx++] = srcBytes[srcIdx++]; // G
+        dstBytes[dstIdx++] = srcBytes[srcIdx++]; // B
+        dstBytes[dstIdx++] = 255;                // A
+      }
+    } else if (src.numChannels == 1) {
+      int srcIdx = 0;
+      for (int i = 0; i < numPixels; i++) {
+        final v = srcBytes[srcIdx++];
+        dstBytes[dstIdx++] = v; // R
+        dstBytes[dstIdx++] = v; // G
+        dstBytes[dstIdx++] = v; // B
+        dstBytes[dstIdx++] = 255; // A
+      }
+    } else if (src.numChannels == 2) {
+      int srcIdx = 0;
+      for (int i = 0; i < numPixels; i++) {
+        final v = srcBytes[srcIdx++];
+        final a = srcBytes[srcIdx++];
+        dstBytes[dstIdx++] = v; // R
+        dstBytes[dstIdx++] = v; // G
+        dstBytes[dstIdx++] = v; // B
+        dstBytes[dstIdx++] = a; // A
+      }
+    }
     return dst;
   }
 
@@ -169,8 +211,8 @@ class _EditorScreenState extends State<EditorScreen> {
     final decoded = img.decodeImage(bytes);
     if (decoded == null) return;
 
-    // Гарантируем 4 канала (RGBA) для корректной работы с dart:ui
-    final safeImage = decoded.numChannels == 4 ? decoded : _convertToRgba(decoded);
+    // Гарантируем 4 канала (RGBA) для корректной работы с ui.decodeImageFromPixels
+    final safeImage = _ensureRgba(decoded);
 
     ui.decodeImageFromPixels(
       safeImage.getBytes(),
@@ -231,7 +273,10 @@ class _EditorScreenState extends State<EditorScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Slider(
-                value: opacity, min: 0.1, max: 1.0, divisions: 9,
+                value: opacity,
+                min: 0.1,
+                max: 1.0,
+                divisions: 9,
                 label: '${(opacity * 100).round()}%',
                 onChanged: (value) => setDialogState(() => opacity = value),
               ),
@@ -239,9 +284,15 @@ class _EditorScreenState extends State<EditorScreen> {
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Отмена')),
           TextButton(
-            onPressed: () { setState(() => _referenceOpacity = opacity); Navigator.pop(context); },
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Отмена'),
+          ),
+          TextButton(
+            onPressed: () {
+              setState(() => _referenceOpacity = opacity);
+              Navigator.pop(context);
+            },
             child: const Text('OK'),
           ),
         ],
@@ -261,11 +312,17 @@ class _EditorScreenState extends State<EditorScreen> {
           onChanged: (v) => hex = v,
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Отмена')),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Отмена'),
+          ),
           TextButton(
             onPressed: () {
               try {
-                setState(() { _color = fromHex('#$hex'); _drawMode = DrawMode.pencil; });
+                setState(() {
+                  _color = fromHex('#$hex');
+                  _drawMode = DrawMode.pencil;
+                });
               } catch (_) {}
               Navigator.pop(context);
             },
@@ -280,11 +337,15 @@ class _EditorScreenState extends State<EditorScreen> {
     try {
       final file = await SkinExporter.export(base: _base, overlay: _showOverlay ? _overlay : null);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Сохранено: ${file.path}')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Сохранено: ${file.path}')),
+        );
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Ошибка: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Ошибка: $e')),
+        );
       }
     }
   }
@@ -304,13 +365,21 @@ class _EditorScreenState extends State<EditorScreen> {
                 backgroundColor: Colors.transparent,
                 elevation: 0,
                 foregroundColor: _neonRed,
-                leading: IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(context)),
+                leading: IconButton(
+                  icon: const Icon(Icons.close),
+                  onPressed: () => Navigator.pop(context),
+                ),
               ),
               const Padding(
                 padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                child: Text('Свайпай для вращения', style: TextStyle(color: Colors.white70, fontSize: 13)),
+                child: Text(
+                  'Свайпай для вращения',
+                  style: TextStyle(color: Colors.white70, fontSize: 13),
+                ),
               ),
-              Expanded(child: SkinPreview3D(base: _base, overlay: _overlay)),
+              Expanded(
+                child: SkinPreview3D(base: _base, overlay: _overlay),
+              ),
             ],
           ),
         ),
@@ -328,7 +397,10 @@ class _EditorScreenState extends State<EditorScreen> {
           children: bodyParts.keys.map((part) {
             final isActive = _activeBodyPart == part;
             return ListTile(
-              title: Text(part, style: TextStyle(color: isActive ? _neonRed : Colors.white)),
+              title: Text(
+                part,
+                style: TextStyle(color: isActive ? _neonRed : Colors.white),
+              ),
               trailing: isActive ? const Icon(Icons.check, color: _neonRed) : null,
               onTap: () {
                 setState(() => _activeBodyPart = part);
@@ -350,18 +422,30 @@ class _EditorScreenState extends State<EditorScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Skin Editor', style: TextStyle(fontWeight: FontWeight.bold)),
+        title: const Text(
+          'Skin Editor',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
         foregroundColor: _neonRed,
         actions: [
-          IconButton(icon: const Icon(Icons.undo), onPressed: _history.isNotEmpty ? _undo : null),
-          IconButton(icon: const Icon(Icons.redo), onPressed: _future.isNotEmpty ? _redo : null),
+          IconButton(
+            icon: const Icon(Icons.undo),
+            onPressed: _history.isNotEmpty ? _undo : null,
+          ),
+          IconButton(
+            icon: const Icon(Icons.redo),
+            onPressed: _future.isNotEmpty ? _redo : null,
+          ),
           IconButton(
             icon: Icon(_showOverlay ? Icons.layers : Icons.layers_outlined),
             onPressed: () => setState(() => _showOverlay = !_showOverlay),
           ),
           IconButton(
             icon: Icon(_showGrid ? Icons.grid_on : Icons.grid_off),
-            onPressed: () => setState(() { _showGrid = !_showGrid; if (!_showGrid) _showUvTemplate = false; }),
+            onPressed: () => setState(() {
+              _showGrid = !_showGrid;
+              if (!_showGrid) _showUvTemplate = false;
+            }),
           ),
           PopupMenuButton<String>(
             onSelected: (value) {
@@ -392,7 +476,10 @@ class _EditorScreenState extends State<EditorScreen> {
             color: const Color(0xFF1A1A1A),
             child: Row(
               children: [
-                const Text('Рисую: ', style: TextStyle(color: Colors.white70, fontSize: 13)),
+                const Text(
+                  'Рисую: ',
+                  style: TextStyle(color: Colors.white70, fontSize: 13),
+                ),
                 Expanded(
                   child: GestureDetector(
                     onTap: _showBodyPartPicker,
@@ -405,7 +492,10 @@ class _EditorScreenState extends State<EditorScreen> {
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(_activeBodyPart, style: const TextStyle(color: Colors.white)),
+                          Text(
+                            _activeBodyPart,
+                            style: const TextStyle(color: Colors.white),
+                          ),
                           const Icon(Icons.arrow_drop_down, color: _neonRed),
                         ],
                       ),
@@ -449,31 +539,73 @@ class _EditorScreenState extends State<EditorScreen> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
         children: [
-          _buildToolButton(icon: Icons.edit, tooltip: 'Карандаш', isActive: _drawMode == DrawMode.pencil, onTap: () => setState(() => _drawMode = DrawMode.pencil)),
-          _buildToolButton(icon: Icons.delete, tooltip: 'Ластик', isActive: _drawMode == DrawMode.eraser, onTap: () => setState(() => _drawMode = DrawMode.eraser)),
-          _buildToolButton(icon: Icons.colorize, tooltip: 'Пипетка', isActive: _drawMode == DrawMode.picker, onTap: () => setState(() => _drawMode = DrawMode.picker)),
-          _buildToolButton(icon: Icons.format_color_fill, tooltip: 'Заливка', isActive: _drawMode == DrawMode.fill, onTap: () => setState(() => _drawMode = DrawMode.fill)),
+          _buildToolButton(
+            icon: Icons.edit,
+            tooltip: 'Карандаш',
+            isActive: _drawMode == DrawMode.pencil,
+            onTap: () => setState(() => _drawMode = DrawMode.pencil),
+          ),
+          _buildToolButton(
+            icon: Icons.delete,
+            tooltip: 'Ластик',
+            isActive: _drawMode == DrawMode.eraser,
+            onTap: () => setState(() => _drawMode = DrawMode.eraser),
+          ),
+          _buildToolButton(
+            icon: Icons.colorize,
+            tooltip: 'Пипетка',
+            isActive: _drawMode == DrawMode.picker,
+            onTap: () => setState(() => _drawMode = DrawMode.picker),
+          ),
+          _buildToolButton(
+            icon: Icons.format_color_fill,
+            tooltip: 'Заливка',
+            isActive: _drawMode == DrawMode.fill,
+            onTap: () => setState(() => _drawMode = DrawMode.fill),
+          ),
         ],
       ),
     );
   }
 
-  Widget _buildToolButton({required IconData icon, required String tooltip, required bool isActive, required VoidCallback onTap}) {
+  Widget _buildToolButton({
+    required IconData icon,
+    required String tooltip,
+    required bool isActive,
+    required VoidCallback onTap,
+  }) {
     return Container(
       decoration: BoxDecoration(
         color: isActive ? _neonRed.withOpacity(0.15) : Colors.transparent,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: isActive ? _neonRed : Colors.white24, width: isActive ? 2 : 1),
-        boxShadow: isActive ? [BoxShadow(color: _neonRed.withOpacity(0.5), blurRadius: 8, spreadRadius: 1)] : null,
+        border: Border.all(
+          color: isActive ? _neonRed : Colors.white24,
+          width: isActive ? 2 : 1,
+        ),
+        boxShadow: isActive
+            ? [
+                BoxShadow(
+                  color: _neonRed.withOpacity(0.5),
+                  blurRadius: 8,
+                  spreadRadius: 1,
+                ),
+              ]
+            : null,
       ),
-      child: IconButton(icon: Icon(icon, color: isActive ? _neonRed : Colors.white70), onPressed: onTap, tooltip: tooltip),
+      child: IconButton(
+        icon: Icon(icon, color: isActive ? _neonRed : Colors.white70),
+        onPressed: onTap,
+        tooltip: tooltip,
+      ),
     );
   }
 
   Widget _buildPalette() {
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 8),
-      decoration: const BoxDecoration(border: Border(top: BorderSide(color: Colors.white12))),
+      decoration: const BoxDecoration(
+        border: Border(top: BorderSide(color: Colors.white12)),
+      ),
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: Row(
@@ -481,21 +613,42 @@ class _EditorScreenState extends State<EditorScreen> {
             ...SkinPalette.defaults.entries.map((entry) {
               final isSelected = _color == entry.value && _drawMode == DrawMode.pencil;
               return GestureDetector(
-                onTap: () => setState(() { _color = entry.value; _drawMode = DrawMode.pencil; }),
+                onTap: () => setState(() {
+                  _color = entry.value;
+                  _drawMode = DrawMode.pencil;
+                }),
                 child: Container(
                   margin: const EdgeInsets.symmetric(horizontal: 4),
-                  width: 40, height: 40,
+                  width: 40,
+                  height: 40,
                   decoration: BoxDecoration(
                     color: entry.value,
-                    border: Border.all(color: isSelected ? _neonRed : Colors.grey.shade700, width: isSelected ? 3 : 1),
+                    border: Border.all(
+                      color: isSelected ? _neonRed : Colors.grey.shade700,
+                      width: isSelected ? 3 : 1,
+                    ),
                     borderRadius: BorderRadius.circular(6),
-                    boxShadow: isSelected ? [BoxShadow(color: _neonRed.withOpacity(0.6), blurRadius: 8, spreadRadius: 1)] : null,
+                    boxShadow: isSelected
+                        ? [
+                            BoxShadow(
+                              color: _neonRed.withOpacity(0.6),
+                              blurRadius: 8,
+                              spreadRadius: 1,
+                            ),
+                          ]
+                        : null,
                   ),
-                  child: isSelected ? const Icon(Icons.check, color: Colors.white, size: 20) : null,
+                  child: isSelected
+                      ? const Icon(Icons.check, color: Colors.white, size: 20)
+                      : null,
                 ),
               );
             }).toList(),
-            IconButton(icon: const Icon(Icons.tag, color: _neonRed), onPressed: _pickHex, tooltip: 'Ввести HEX'),
+            IconButton(
+              icon: const Icon(Icons.tag, color: _neonRed),
+              onPressed: _pickHex,
+              tooltip: 'Ввести HEX',
+            ),
           ],
         ),
       ),
