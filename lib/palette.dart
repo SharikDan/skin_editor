@@ -1,32 +1,31 @@
-import 'package:flutter/material.dart';
+import 'dart:ui';
 
 class SkinPalette {
   static const Map<String, Color> defaults = {
-    'K': Color(0xFF0E0710),
-    'P': Color(0xFF1F0D17),
-    'M': Color(0xFF3A0C1A),
-    'B': Color(0xFF7D1126),
-    'S': Color(0xFFEED2D9),
-    'W': Color(0xFFFAF3F7),
-    'R': Color(0xFFC41E3A),
-    'G': Color(0xFF9C9096),
-    'D': Color(0xFF6A0D1E),
-    'H': Color(0xFFD96B80),
+    'K': Color(0xFF0E0710), // чёрный
+    'P': Color(0xFF1F0D17), // сливово-чёрный
+    'M': Color(0xFF3A0C1A), // бордовый
+    'B': Color(0xFF7D1126), // багровый
+    'S': Color(0xFFEED2D9), // кожа
+    'W': Color(0xFFFAF3F7), // белый
+    'R': Color(0xFFC41E3A), // красный
+    'G': Color(0xFF9C9096), // серый
+    'D': Color(0xFF6A0D1E), // тень красного
+    'H': Color(0xFFD96B80), // румянец
   };
+}
 
-  static String toHex(Color c) {
-    final r = c.red.toRadixString(16).padLeft(2, '0');
-    final g = c.green.toRadixString(16).padLeft(2, '0');
-    final b = c.blue.toRadixString(16).padLeft(2, '0');
-    return '#${(r + g + b).toUpperCase()}';
-  }
+String toHex(Color color) {
+  return '#${color.value.toRadixString(16).padLeft(8, '0').substring(2).toUpperCase()}';
+}
 
-  static Color? fromHex(String hex) {
-    var h = hex.trim().replaceAll('#', '');
-    if (h.length == 6) h = 'FF$h';
-    if (h.length != 8) return null;
-    final v = int.tryParse(h, radix: 16);
-    if (v == null) return null;
-    return Color(v);
+Color fromHex(String hex) {
+  if (!hex.startsWith('#')) {
+    throw FormatException('HEX должен начинаться с #');
   }
+  final hexString = hex.substring(1);
+  if (hexString.length != 6) {
+    throw FormatException('HEX должен быть в формате #RRGGBB');
+  }
+  return Color(int.parse('FF$hexString', radix: 16));
 }

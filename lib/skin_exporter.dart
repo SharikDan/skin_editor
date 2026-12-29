@@ -1,42 +1,48 @@
-import 'dart:io';
-import 'dart:typed_data';
 import 'dart:ui';
-
-import 'package:image/image.dart' as img;
+import 'dart:io';
 import 'package:path_provider/path_provider.dart';
+import 'package:image/image.dart' as img;
 
 class SkinExporter {
   static Future<File> export({
-    required List<Color?> base,
-    required List<Color?> overlay,
+    required List<List<Color?>> base,
+    List<List<Color?>>? overlay,
   }) async {
-    final image = img.Image(width: 64, height: 64, numChannels: 4);
-
-    for (var y = 0; y < 64; y++) {
-      for (var x = 0; x < 64; x++) {
-        final i = y * 64 + x;
-        final c = overlay[i] ?? base[i];
-        if (c == null) {
-          image.setPixelRgba(x, y, 0, 0, 0, 0);
-        } else {
+    final image = img.Image(width: 64, height: 64);
+    
+    for (int y = 0; y < 64; y++) {
+      for (int x = 0; x < 64; x++) {
+        final baseColor = base[y][x];
+        final overlayColor = overlay != null ? overlay[y][x] : null;
+        
+        Color? finalColor;
+        if (overlayColor != null && overlayColor.alpha > 0) {
+          finalColor = overlayColor;
+        } else if (baseColor != null && baseColor.alpha > 0) {
+          finalColor = baseColor;
+        }
+        
+        if (finalColor != null) {
           image.setPixelRgba(
             x,
             y,
-            c.red,
-            c.green,
-            c.blue,
-            c.alpha,
+            finalColor.red,
+            finalColor.green,
+            finalColor.blue,
+            finalColor.alpha,
           );
+        } else {
+          image.setPixelRgba(x, y, 0, 0, 0, 0);
         }
       }
     }
-
-    final bytes = Uint8List.fromList(img.encodePng(image));
-    final dir = await getApplicationDocumentsDirectory();
-    final file = File(
-      '${dir.path}/skin_${DateTime.now().millisecondsSinceEpoch}.png',
-    );
-    await file.writeAsBytes(bytes);
+    
+    final pngBytes = img.encodePng(image);
+    final directory = await getApplicationDocumentsDirectory();
+    final timestamp = DateTime.now().millisecondsSinceEpoch;
+    final file = File('${directory.path}/skin_$timestamp.png');
+    await file.writeAsBytes(pngBytes);
+    
     return file;
   }
 }

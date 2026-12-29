@@ -1,40 +1,42 @@
-import 'dart:ui' as ui;
+import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:image/image.dart' as img;
 
 class UvRegion {
-  final int x1, y1, x2, y2;
+  final double x1, y1, x2, y2;
   final String label;
+
   const UvRegion(this.x1, this.y1, this.x2, this.y2, this.label);
+
+  bool contains(int x, int y) {
+    return x >= x1 && x <= x2 && y >= y1 && y <= y2;
+  }
 }
 
 class PixelCanvas extends StatefulWidget {
-  final int size;
-  final List<Color?> pixels;
-  final Color currentColor;
-  final bool eraser;
-  final bool picker;
-  final ui.Image? referenceImage;
+  final List<List<Color?>> pixels;
+  final img.Image? referenceImage;
   final double referenceOpacity;
+  final bool showGrid;
   final bool showUvTemplate;
-  final void Function(int index, Color? color) onPixelChanged;
-  final void Function(Color color) onPicked;
-  final VoidCallback? onStrokeStart;
-  final VoidCallback? onStrokeEnd;
+  final Function(int x, int y, Color color) onPixelChanged;
+  final Function(Color color) onPicked;
+  final VoidCallback onStrokeStart;
+  final VoidCallback onStrokeEnd;
+  final Function(int startX, int startY)? onFillRequested;
 
   const PixelCanvas({
     super.key,
-    required this.size,
     required this.pixels,
-    required this.currentColor,
-    required this.eraser,
-    required this.picker,
-    required this.onPixelChanged,
-    required this.onPicked,
     this.referenceImage,
     this.referenceOpacity = 0.5,
-    this.showUvTemplate = false,
-    this.onStrokeStart,
-    this.onStrokeEnd,
+    this.showGrid = true,
+    this.showUvTemplate = true,
+    required this.onPixelChanged,
+    required this.onPicked,
+    required this.onStrokeStart,
+    required this.onStrokeEnd,
+    this.onFillRequested,
   });
 
   @override
@@ -42,186 +44,246 @@ class PixelCanvas extends StatefulWidget {
 }
 
 class _PixelCanvasState extends State<PixelCanvas> {
-  bool _strokeActive = false;
+  bool _isDrawing = false;
+  Offset? _lastPosition;
 
-  void _paintAt(Offset local, Size box) {
-    final cell = box.width / widget.size;
-    final x = (local.dx / cell).floor();
-    final y = (local.dy / cell).floor();
-    if (x < 0 || y < 0 || x >= widget.size || y >= widget.size) return;
-    final index = y * widget.size + x;
+  static const List<UvRegion> uvRegions = [
+    // Head
+    UvRegion(0, 0, 7, 7, 'Head base'),
+    UvRegion(8, 0, 15, 7, 'Head overlay'),
+    // Torso
+    UvRegion(16, 16, 39, 31, 'Torso base'),
+    UvRegion(40, 16, 63, 31, 'Torso overlay'),
+    // Right Arm
+    UvRegion(40, 16, 47, 31, 'R-Arm base'),
+    UvRegion(48, 16, 55, 31, 'R-Arm overlay'),
+    // Left Arm
+    UvRegion(32, 48, 39, 63, 'L-Arm base'),
+    UvRegion(48, 48, 55, 63, 'L-Arm overlay'),
+    // Right Leg
+    UvRegion(0, 16, 7, 31, 'R-Leg base'),
+    UvRegion(0, 32, 7, 47, 'R-Leg overlay'),
+    // Left Leg
+    UvRegion(16, 48, 23, 63, 'L-Leg base'),
+    UvRegion(0, 48, 7, 63, 'L-Leg overlay'),
+  ];
 
-    if (widget.picker) {
-      final c = widget.pixels[index];
-      if (c != null) widget.onPicked(c);
-      return;
-    }
+  void _handleTap(Offset localPosition) {
+    final size = context.size;
+    if (size == null) return;
 
-    final newColor = widget.eraser ? null : widget.currentColor;
-    if (widget.pixels[index] != newColor) {
-      widget.onPixelChanged(index, newColor);
+    final pixelX = (localPosition.dx / size.width * 64).floor();
+    final pixelY = (localPosition.dy / size.height * 64).floor();
+
+    if (pixelX < 0 || pixelX >= 64 || pixelY < 0 || pixelY >= 64) return;
+
+    widget.onPicked(widget.pixels[pixelY][pixelX] ?? Colors.transparent);
+  }
+
+  void _handleFillTap(Offset localPosition) {
+    final size = context.size;
+    if (size == null || widget.onFillRequested == null) return;
+
+    final pixelX = (localPosition.dx / size.width * 64).floor();
+    final pixelY = (localPosition.dy / size.height * 64).floor();
+
+    if (pixelX < 0 || pixelX >= 64 || pixelY < 0 || pixelY >= 64) return;
+
+    widget.onFillRequested!(pixelX, pixelY);
+  }
+
+  void _startDrawing(Offset position) {
+    setState(() {
+      _isDrawing = true;
+      _lastPosition = position;
+    });
+    widget.onStrokeStart();
+    _drawPixel(position);
+  }
+
+  void _updateDrawing(Offset position) {
+    if (!_isDrawing) return;
+    _drawPixel(position);
+    setState(() {
+      _lastPosition = position;
+    });
+  }
+
+  void _endDrawing() {
+    if (_isDrawing) {
+      setState(() {
+        _isDrawing = false;
+        _lastPosition = null;
+      });
+      widget.onStrokeEnd();
     }
   }
 
-  void _startStroke(Offset local, Size box) {
-    if (!_strokeActive) {
-      _strokeActive = true;
-      widget.onStrokeStart?.call();
-    }
-    _paintAt(local, box);
-  }
+  void _drawPixel(Offset position) {
+    final size = context.size;
+    if (size == null) return;
 
-  void _endStroke() {
-    if (_strokeActive) {
-      _strokeActive = false;
-      widget.onStrokeEnd?.call();
-    }
+    final pixelX = (position.dx / size.width * 64).floor();
+    final pixelY = (position.dy / size.height * 64).floor();
+
+    if (pixelX < 0 || pixelX >= 64 || pixelY < 0 || pixelY >= 64) return;
+
+    // Логика рисования управляется из editor_screen через onPixelChanged
   }
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final side = constraints.maxWidth;
-        final box = Size(side, side);
-        return GestureDetector(
-          onPanStart: (d) => _startStroke(d.localPosition, box),
-          onPanUpdate: (d) => _paintAt(d.localPosition, box),
-          onPanEnd: (_) => _endStroke(),
-          onPanCancel: _endStroke,
-          onTapDown: (d) => _startStroke(d.localPosition, box),
-          onTapUp: (_) => _endStroke(),
-          onTapCancel: _endStroke,
-          child: CustomPaint(
-            size: box,
-            painter: _PixelPainter(
-              size: widget.size,
-              pixels: widget.pixels,
-              referenceImage: widget.referenceImage,
-              referenceOpacity: widget.referenceOpacity,
-              showUvTemplate: widget.showUvTemplate,
-            ),
-          ),
-        );
+    return GestureDetector(
+      onTapDown: (details) {
+        // Режим определяется родителем
+        _handleTap(details.localPosition);
       },
+      onPanStart: (details) {
+        _startDrawing(details.localPosition);
+      },
+      onPanUpdate: (details) {
+        _updateDrawing(details.localPosition);
+      },
+      onPanEnd: (_) {
+        _endDrawing();
+      },
+      child: AspectRatio(
+        aspectRatio: 1,
+        child: CustomPaint(
+          painter: _PixelPainter(
+            pixels: widget.pixels,
+            referenceImage: widget.referenceImage,
+            referenceOpacity: widget.referenceOpacity,
+            showGrid: widget.showGrid,
+            showUvTemplate: widget.showUvTemplate && widget.showGrid,
+          ),
+        ),
+      ),
     );
   }
 }
 
 class _PixelPainter extends CustomPainter {
-  final int size;
-  final List<Color?> pixels;
-  final ui.Image? referenceImage;
+  final List<List<Color?>> pixels;
+  final img.Image? referenceImage;
   final double referenceOpacity;
+  final bool showGrid;
   final bool showUvTemplate;
 
   _PixelPainter({
-    required this.size,
     required this.pixels,
     this.referenceImage,
     this.referenceOpacity = 0.5,
-    this.showUvTemplate = false,
+    this.showGrid = true,
+    this.showUvTemplate = true,
   });
 
-  static const _uvRegions = [
-    UvRegion(0, 0, 31, 15, 'Head base'),
-    UvRegion(32, 0, 63, 15, 'Head overlay'),
-    UvRegion(16, 16, 39, 31, 'Torso base'),
-    UvRegion(16, 32, 39, 47, 'Torso overlay'),
-    UvRegion(40, 16, 55, 31, 'R-Arm base'),
-    UvRegion(40, 32, 55, 47, 'R-Arm ovl'),
-    UvRegion(0, 16, 15, 31, 'R-Leg base'),
-    UvRegion(0, 32, 15, 47, 'R-Leg ovl'),
-    UvRegion(16, 48, 31, 63, 'L-Leg base'),
-    UvRegion(0, 48, 15, 63, 'L-Leg ovl'),
-    UvRegion(32, 48, 47, 63, 'L-Arm base'),
-    UvRegion(48, 48, 63, 63, 'L-Arm ovl'),
-  ];
-
   @override
-  void paint(Canvas canvas, Size canvasSize) {
-    final cell = canvasSize.width / size;
-    final bg = Paint()..color = const Color(0xFF1A1A1A);
-    canvas.drawRect(Offset.zero & canvasSize, bg);
+  void paint(Canvas canvas, Size size) {
+    final pixelSize = size.width / 64;
 
+    // Фон
+    canvas.drawColor(const Color(0xFF2A2A2A), BlendMode.src);
+
+    // Референс
     if (referenceImage != null) {
-      canvas.saveLayer(
-        Offset.zero & canvasSize,
-        Paint()..color = Colors.white.withOpacity(referenceOpacity),
-      );
-      canvas.drawImageRect(
-        referenceImage!,
-        Rect.fromLTWH(
-          0,
-          0,
-          referenceImage!.width.toDouble(),
-          referenceImage!.height.toDouble(),
+      final bytes = referenceImage!.getBytes();
+      final image = ImageDescriptor.raw(
+        RawImageData(
+          bytes.buffer.asUint8List(),
+          width: referenceImage!.width,
+          height: referenceImage!.height,
+          rowBytes: referenceImage!.width * 4,
         ),
-        Offset.zero & canvasSize,
-        Paint()..filterQuality = FilterQuality.none,
-      );
-      canvas.restore();
+        width: referenceImage!.width,
+        height: referenceImage!.height,
+        pixelFormat: PixelFormat.rgba8888,
+      ).instantiateSync();
+      
+      if (image != null) {
+        canvas.save();
+        canvas.scale(size.width / referenceImage!.width);
+        final paint = Paint()..opacity = referenceOpacity;
+        canvas.drawImage(image, Offset.zero, paint);
+        canvas.restore();
+      }
     }
 
-    for (var y = 0; y < size; y++) {
-      for (var x = 0; x < size; x++) {
-        final c = pixels[y * size + x];
-        if (c != null) {
-          final p = Paint()..color = c;
-          canvas.drawRect(Rect.fromLTWH(x * cell, y * cell, cell, cell), p);
+    // Пиксели
+    for (int y = 0; y < 64; y++) {
+      for (int x = 0; x < 64; x++) {
+        final color = pixels[y][x];
+        if (color != null && color.alpha > 0) {
+          final rect = Rect.fromLTWH(
+            x * pixelSize,
+            y * pixelSize,
+            pixelSize,
+            pixelSize,
+          );
+          canvas.drawRect(rect, Paint()..color = color);
         }
       }
     }
 
-    final grid = Paint()
-      ..color = Colors.white.withOpacity(0.08)
-      ..strokeWidth = 0.5;
-    for (var i = 0; i <= size; i++) {
-      final d = i * cell;
-      canvas.drawLine(Offset(d, 0), Offset(d, canvasSize.height), grid);
-      canvas.drawLine(Offset(0, d), Offset(canvasSize.width, d), grid);
+    // Сетка
+    if (showGrid) {
+      final gridPaint = Paint()
+        ..color = Colors.white.withOpacity(0.1)
+        ..strokeWidth = 0.5;
+
+      for (int i = 0; i <= 64; i++) {
+        final pos = i * pixelSize;
+        canvas.drawLine(Offset(pos, 0), Offset(pos, size.height), gridPaint);
+        canvas.drawLine(Offset(0, pos), Offset(size.width, pos), gridPaint);
+      }
     }
 
+    // UV-шаблон
     if (showUvTemplate) {
-      final fill = Paint()
-        ..color = Colors.cyan.withOpacity(0.06)
-        ..style = PaintingStyle.fill;
-      final border = Paint()
-        ..color = Colors.cyan.withOpacity(0.6)
+      final uvPaint = Paint()
+        ..color = Colors.yellow.withOpacity(0.3)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1;
 
-      for (final r in _uvRegions) {
-        final rect = Rect.fromLTWH(
-          r.x1 * cell,
-          r.y1 * cell,
-          (r.x2 - r.x1 + 1) * cell,
-          (r.y2 - r.y1 + 1) * cell,
-        );
-        canvas.drawRect(rect, fill);
-        canvas.drawRect(rect, border);
+      final textPainter = TextPainter(
+        textAlign: TextAlign.center,
+        textDirection: TextDirection.ltr,
+      );
 
-        final tp = TextPainter(
-          text: TextSpan(
-            text: r.label,
-            style: const TextStyle(
-              color: Colors.cyan,
-              fontSize: 9,
-              fontWeight: FontWeight.bold,
-              backgroundColor: Colors.black54,
-            ),
+      for (final region in _PixelCanvasState.uvRegions) {
+        final rect = Rect.fromLTWH(
+          region.x1 * pixelSize,
+          region.y1 * pixelSize,
+          (region.x2 - region.x1 + 1) * pixelSize,
+          (region.y2 - region.y1 + 1) * pixelSize,
+        );
+        canvas.drawRect(rect, uvPaint);
+
+        textPainter.text = TextSpan(
+          text: region.label,
+          style: TextStyle(
+            color: Colors.yellow.withOpacity(0.7),
+            fontSize: pixelSize * 0.4,
           ),
-          textDirection: TextDirection.ltr,
-        )..layout();
-        tp.paint(canvas, Offset(rect.left + 2, rect.top + 2));
+        );
+        textPainter.layout();
+        textPainter.paint(
+          canvas,
+          Offset(
+            rect.left + (rect.width - textPainter.width) / 2,
+            rect.top + (rect.height - textPainter.height) / 2,
+          ),
+        );
       }
     }
   }
 
   @override
-  bool shouldRepaint(covariant _PixelPainter old) =>
-      old.pixels != pixels ||
-      old.referenceImage != referenceImage ||
-      old.referenceOpacity != referenceOpacity ||
-      old.showUvTemplate != showUvTemplate;
+  bool shouldRepaint(covariant _PixelPainter oldDelegate) {
+    return oldDelegate.pixels != pixels ||
+        oldDelegate.referenceImage != referenceImage ||
+        oldDelegate.referenceOpacity != referenceOpacity ||
+        oldDelegate.showGrid != showGrid ||
+        oldDelegate.showUvTemplate != showUvTemplate;
+  }
 }

@@ -1,16 +1,24 @@
-import 'dart:ui' as ui;
-
+import 'dart:ui';
+import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
-
 import 'palette.dart';
 import 'pixel_canvas.dart';
 import 'skin_exporter.dart';
 
 class _HistoryEntry {
-  final List<Color?> base;
-  final List<Color?> overlay;
+  final List<List<Color?>> base;
+  final List<List<Color?>> overlay;
+
   _HistoryEntry(this.base, this.overlay);
+
+  _HistoryEntry copy() {
+    return _HistoryEntry(
+      base.map((row) => List<Color?>.from(row)).toList(),
+      overlay.map((row) => List<Color?>.from(row)).toList(),
+    );
+  }
 }
 
 class EditorScreen extends StatefulWidget {
@@ -21,93 +29,199 @@ class EditorScreen extends StatefulWidget {
 }
 
 class _EditorScreenState extends State<EditorScreen> {
-  static const int size = 64;
-  static const int maxHistory = 50;
-
-  late List<Color?> _base;
-  late List<Color?> _overlay;
-  bool _showOverlay = false;
+  late List<List<Color?>> _base;
+  late List<List<Color?>> _overlay;
+  bool _showOverlay = true;
   Color _color = SkinPalette.defaults['K']!;
   bool _eraser = false;
   bool _picker = false;
+  bool _fill = false;
+  bool _showGrid = true;
+  bool _showUvTemplate = true;
+
+  img.Image? _referenceImage;
+  double _referenceOpacity = 0.5;
 
   final List<_HistoryEntry> _history = [];
   final List<_HistoryEntry> _future = [];
-  List<Color?>? _baseBeforeStroke;
-  List<Color?>? _overlayBeforeStroke;
-  bool _strokeChanged = false;
+  static const int _maxHistory = 50;
 
-  ui.Image? _referenceImage;
-  double _referenceOpacity = 0.5;
-  bool _showReference = false;
-  bool _showUvTemplate = false;
+  List<List<Color?>>? _baseBeforeStroke;
+  List<List<Color?>>? _overlayBeforeStroke;
 
   @override
   void initState() {
     super.initState();
-    _base = List<Color?>.filled(size * size, null);
-    _overlay = List<Color?>.filled(size * size, null);
+    _initCanvas();
   }
 
-  List<Color?> get _current => _showOverlay ? _overlay : _base;
-
-  void _setPixel(int i, Color? c) {
-    setState(() {
-      if (_showOverlay) {
-        _overlay[i] = c;
-      } else {
-        _base[i] = c;
-      }
-      _strokeChanged = true;
-    });
+  void _initCanvas() {
+    _base = List.generate(64, (_) => List.filled(64, null));
+    _overlay = List.generate(64, (_) => List.filled(64, null));
   }
 
-  void _onStrokeStart() {
-    _baseBeforeStroke = List.from(_base);
-    _overlayBeforeStroke = List.from(_overlay);
-    _strokeChanged = false;
-  }
-
-  void _onStrokeEnd() {
-    if (_baseBeforeStroke != null && _strokeChanged) {
-      _history.add(_HistoryEntry(_baseBeforeStroke!, _overlayBeforeStroke!));
-      _future.clear();
-      if (_history.length > maxHistory) _history.removeAt(0);
+  void _saveState() {
+    if (_history.length >= _maxHistory) {
+      _history.removeAt(0);
     }
-    _baseBeforeStroke = null;
-    _overlayBeforeStroke = null;
-    _strokeChanged = false;
+    _history.add(_HistoryEntry(
+      _base.map((row) => List<Color?>.from(row)).toList(),
+      _overlay.map((row) => List<Color?>.from(row)).toList(),
+    ));
+    _future.clear();
   }
 
   void _undo() {
     if (_history.isEmpty) return;
-    _future.add(_HistoryEntry(List.from(_base), List.from(_overlay)));
-    final h = _history.removeLast();
-    setState(() {
-      _base = h.base;
-      _overlay = h.overlay;
-    });
+    _future.add(_HistoryEntry(
+      _base.map((row) => List<Color?>.from(row)).toList(),
+      _overlay.map((row) => List<Color?>.from(row)).toList(),
+    ));
+    final entry = _history.removeLast();
+    _base = entry.base;
+    _overlay = entry.overlay;
+    setState(() {});
   }
 
   void _redo() {
     if (_future.isEmpty) return;
-    _history.add(_HistoryEntry(List.from(_base), List.from(_overlay)));
-    final f = _future.removeLast();
+    _history.add(_HistoryEntry(
+      _base.map((row) => List<Color?>.from(row)).toList(),
+      _overlay.map((row) => List<Color?>.from(row)).toList(),
+    ));
+    final entry = _future.removeLast();
+    _base = entry.base;
+    _overlay = entry.overlay;
+    setState(() {});
+  }
+
+  void _startStroke() {
+    _baseBeforeStroke = _base.map((row) => List<Color?>.from(row)).toList();
+    _overlayBeforeStroke = _overlay.map((row) => List<Color?>.from(row)).toList();
+  }
+
+  void _endStroke() {
+    if (_baseBeforeStroke != null && _overlayBeforeStroke != null) {
+      bool changed = false;
+      for (int y = 0; y < 64 && !changed; y++) {
+        for (int x = 0; x < 64 && !changed; x++) {
+          if (_base[y][x] != _baseBeforeStroke![y][x] ||
+              _overlay[y][x] != _overlayBeforeStroke![y][x]) {
+            changed = true;
+          }
+        }
+      }
+      if (changed) {
+        _saveState();
+      }
+    }
+    _baseBeforeStroke = null;
+    _overlayBeforeStroke = null;
+  }
+
+  void _drawPixel(int x, int y, Color color) {
+    final targetLayer = _showOverlay ? _overlay : _base;
+    
+    if (_eraser) {
+      targetLayer[y][x] = null;
+    } else {
+      targetLayer[y][x] = color;
+    }
+    setState(() {});
+  }
+
+  void _pickColor(Color color) {
+    if (!_picker) return;
     setState(() {
-      _base = f.base;
-      _overlay = f.overlay;
+      _color = color;
+      _eraser = false;
+      _picker = false;
+      _fill = false;
     });
   }
 
-  Future<void> _pickHex() async {
-    final controller = TextEditingController(text: SkinPalette.toHex(_color));
-    final result = await showDialog<Color>(
+  void _requestFill(int startX, int startY) {
+    if (!_fill) return;
+    
+    final targetLayer = _showOverlay ? _overlay : _base;
+    final targetColor = targetLayer[startY][startX];
+    
+    // Если целевой цвет уже такой же как текущий, ничего не делаем
+    if (targetColor == _color) return;
+    
+    _floodFill(startX, startY, targetColor, _color, targetLayer);
+    _saveState();
+    setState(() {});
+  }
+
+  void _floodFill(int startX, int startY, Color? targetColor, Color fillColor, List<List<Color?>> layer) {
+    if (targetColor == fillColor) return;
+    
+    final width = 64;
+    final height = 64;
+    final stack = <(int, int)>[(startX, startY)];
+    final visited = Set<String>();
+    
+    while (stack.isNotEmpty) {
+      final (x, y) = stack.removeLast();
+      final key = '$x,$y';
+      
+      if (visited.contains(key)) continue;
+      if (x < 0 || x >= width || y < 0 || y >= height) continue;
+      
+      final currentColor = layer[y][x];
+      if (currentColor != targetColor) continue;
+      
+      visited.add(key);
+      layer[y][x] = fillColor;
+      
+      // 4-связная заливка
+      stack.add((x + 1, y));
+      stack.add((x - 1, y));
+      stack.add((x, y + 1));
+      stack.add((x, y - 1));
+    }
+  }
+
+  Future<void> _pickReference() async {
+    final picker = ImagePicker();
+    final image = await picker.pickImage(source: ImageSource.gallery);
+    if (image != null) {
+      final bytes = await File(image.path).readAsBytes();
+      final decoded = img.decodeImage(bytes);
+      if (decoded != null) {
+        setState(() {
+          _referenceImage = img.copyResize(decoded, width: 64, height: 64);
+        });
+      }
+    }
+  }
+
+  Future<void> _showOpacityDialog() async {
+    double opacity = _referenceOpacity;
+    await showDialog(
       context: context,
-      builder: (_) => AlertDialog(
-        title: const Text('HEX цвет'),
-        content: TextField(
-          controller: controller,
-          decoration: const InputDecoration(hintText: '#RRGGBB'),
+      builder: (context) => AlertDialog(
+        title: const Text('Прозрачность референса'),
+        content: StatefulBuilder(
+          builder: (context, setDialogState) => Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Slider(
+                value: opacity,
+                min: 0.1,
+                max: 1.0,
+                divisions: 9,
+                label: '${(opacity * 100).round()}%',
+                onChanged: (value) {
+                  setDialogState(() {
+                    opacity = value;
+                  });
+                },
+              ),
+              Text('${(opacity * 100).round()}%'),
+            ],
+          ),
         ),
         actions: [
           TextButton(
@@ -116,127 +230,132 @@ class _EditorScreenState extends State<EditorScreen> {
           ),
           TextButton(
             onPressed: () {
-              final c = SkinPalette.fromHex(controller.text);
-              Navigator.pop(context, c);
+              setState(() {
+                _referenceOpacity = opacity;
+              });
+              Navigator.pop(context);
             },
             child: const Text('OK'),
           ),
         ],
       ),
     );
-    if (result != null) setState(() => _color = result);
   }
 
-  Future<void> _pickReference() async {
-    final picker = ImagePicker();
-    final x = await picker.pickImage(source: ImageSource.gallery);
-    if (x == null) return;
-    final bytes = await x.readAsBytes();
-    final codec = await ui.instantiateImageCodec(bytes);
-    final frame = await codec.getNextFrame();
-    setState(() {
-      _referenceImage = frame.image;
-      _showReference = true;
-    });
-  }
-
-  void _showOpacityDialog() {
-    showDialog(
+  Future<void> _pickHex() async {
+    String hex = toHex(_color);
+    await showDialog(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          title: const Text('Прозрачность референса'),
-          content: Slider(
-            value: _referenceOpacity,
-            min: 0.1,
-            max: 1.0,
-            divisions: 9,
-            label: '${(_referenceOpacity * 100).round()}%',
-            onChanged: (v) {
-              setDialogState(() => _referenceOpacity = v);
-              setState(() {});
-            },
+      builder: (context) => AlertDialog(
+        title: const Text('Ввести HEX цвет'),
+        content: TextField(
+          decoration: const InputDecoration(
+            labelText: '#RRGGBB',
+            prefixText: '#',
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('OK'),
-            ),
-          ],
+          controller: TextEditingController(text: hex.substring(1)),
+          onChanged: (value) {
+            hex = '#$value';
+          },
         ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Отмена'),
+          ),
+          TextButton(
+            onPressed: () {
+              try {
+                final newColor = fromHex(hex);
+                setState(() {
+                  _color = newColor;
+                  _eraser = false;
+                  _picker = false;
+                  _fill = false;
+                });
+              } catch (e) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text('Неверный формат HEX')),
+                );
+              }
+              Navigator.pop(context);
+            },
+            child: const Text('OK'),
+          ),
+        ],
       ),
     );
   }
 
   Future<void> _export() async {
-    final file = await SkinExporter.export(base: _base, overlay: _overlay);
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Сохранено: ${file.path}')),
-    );
+    try {
+      final file = await SkinExporter.export(base: _base, overlay: _showOverlay ? _overlay : null);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Скин сохранен: ${file.path}')),
+      );
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Ошибка экспорта: $e')),
+      );
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Skin Editor 64×64'),
+        title: const Text('Skin Editor'),
         actions: [
           IconButton(
             icon: const Icon(Icons.undo),
+            onPressed: _history.isNotEmpty ? _undo : null,
             tooltip: 'Undo',
-            onPressed: _history.isEmpty ? null : _undo,
           ),
           IconButton(
             icon: const Icon(Icons.redo),
+            onPressed: _future.isNotEmpty ? _redo : null,
             tooltip: 'Redo',
-            onPressed: _future.isEmpty ? null : _redo,
           ),
           IconButton(
             icon: Icon(_showOverlay ? Icons.layers : Icons.layers_outlined),
-            tooltip: 'Overlay слой',
-            onPressed: () => setState(() => _showOverlay = !_showOverlay),
+            onPressed: () {
+              setState(() {
+                _showOverlay = !_showOverlay;
+              });
+            },
+            tooltip: 'Переключить слой',
           ),
           IconButton(
-            icon: Icon(_showUvTemplate ? Icons.grid_on : Icons.grid_off),
-            tooltip: 'UV-шаблон',
-            onPressed: () => setState(() => _showUvTemplate = !_showUvTemplate),
+            icon: Icon(_showGrid ? Icons.grid_on : Icons.grid_off),
+            onPressed: () {
+              setState(() {
+                _showGrid = !_showGrid;
+                if (!_showGrid) _showUvTemplate = false;
+              });
+            },
+            tooltip: 'Сетка',
           ),
           PopupMenuButton<String>(
-            icon: const Icon(Icons.more_vert),
-            onSelected: (v) async {
-              switch (v) {
-                case 'ref':
-                  await _pickReference();
+            onSelected: (value) {
+              switch (value) {
+                case 'reference':
+                  _pickReference();
                   break;
-                case 'toggle_ref':
-                  setState(() => _showReference = !_showReference);
-                  break;
-                case 'ref_opacity':
+                case 'opacity':
                   _showOpacityDialog();
                   break;
+                case 'hex':
+                  _pickHex();
+                  break;
                 case 'export':
-                  await _export();
+                  _export();
                   break;
               }
             },
-            itemBuilder: (_) => [
-              const PopupMenuItem(
-                value: 'ref',
-                child: Text('Загрузить референс'),
-              ),
-              if (_referenceImage != null) ...[
-                PopupMenuItem(
-                  value: 'toggle_ref',
-                  child: Text(_showReference
-                      ? 'Скрыть референс'
-                      : 'Показать референс'),
-                ),
-                const PopupMenuItem(
-                  value: 'ref_opacity',
-                  child: Text('Прозрачность референса'),
-                ),
-              ],
+            itemBuilder: (context) => [
+              const PopupMenuItem(value: 'reference', child: Text('Загрузить референс')),
+              const PopupMenuItem(value: 'opacity', child: Text('Прозрачность референса')),
+              const PopupMenuItem(value: 'hex', child: Text('Ввести HEX цвет')),
               const PopupMenuItem(value: 'export', child: Text('Экспорт PNG')),
             ],
           ),
@@ -245,96 +364,129 @@ class _EditorScreenState extends State<EditorScreen> {
       body: Column(
         children: [
           Expanded(
-            child: Padding(
-              padding: const EdgeInsets.all(8),
-              child: AspectRatio(
-                aspectRatio: 1,
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
                 child: PixelCanvas(
-                  size: size,
-                  pixels: _current,
-                  currentColor: _color,
-                  eraser: _eraser,
-                  picker: _picker,
-                  referenceImage: _showReference ? _referenceImage : null,
+                  pixels: _showOverlay ? _overlay : _base,
+                  referenceImage: _referenceImage,
                   referenceOpacity: _referenceOpacity,
+                  showGrid: _showGrid,
                   showUvTemplate: _showUvTemplate,
-                  onPixelChanged: _setPixel,
-                  onPicked: (c) => setState(() => _color = c),
-                  onStrokeStart: _onStrokeStart,
-                  onStrokeEnd: _onStrokeEnd,
+                  onPixelChanged: _drawPixel,
+                  onPicked: _pickColor,
+                  onStrokeStart: _startStroke,
+                  onStrokeEnd: _endStroke,
+                  onFillRequested: _requestFill,
                 ),
               ),
             ),
           ),
-          _toolbar(),
-          _paletteBar(),
+          _buildToolbar(),
+          _buildPalette(),
         ],
       ),
     );
   }
 
-  Widget _toolbar() {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        IconButton(
-          icon: Icon(Icons.brush, color: _eraser || _picker ? null : Colors.red),
-          onPressed: () => setState(() {
-            _eraser = false;
-            _picker = false;
-          }),
-        ),
-        IconButton(
-          icon: Icon(Icons.cleaning_services, color: _eraser ? Colors.red : null),
-          onPressed: () => setState(() {
-            _eraser = true;
-            _picker = false;
-          }),
-        ),
-        IconButton(
-          icon: Icon(Icons.colorize, color: _picker ? Colors.red : null),
-          onPressed: () => setState(() {
-            _picker = true;
-            _eraser = false;
-          }),
-        ),
-        IconButton(icon: const Icon(Icons.tag), onPressed: _pickHex),
-      ],
+  Widget _buildToolbar() {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+        children: [
+          IconButton(
+            icon: Icon(Icons.edit, color: !_eraser && !_picker && !_fill ? Colors.blue : null),
+            onPressed: () {
+              setState(() {
+                _eraser = false;
+                _picker = false;
+                _fill = false;
+              });
+            },
+            tooltip: 'Карандаш',
+          ),
+          IconButton(
+            icon: Icon(Icons.delete, color: _eraser ? Colors.blue : null),
+            onPressed: () {
+              setState(() {
+                _eraser = true;
+                _picker = false;
+                _fill = false;
+              });
+            },
+            tooltip: 'Ластик',
+          ),
+          IconButton(
+            icon: Icon(Icons.colorize, color: _picker ? Colors.blue : null),
+            onPressed: () {
+              setState(() {
+                _picker = true;
+                _eraser = false;
+                _fill = false;
+              });
+            },
+            tooltip: 'Пипетка',
+          ),
+          IconButton(
+            icon: Icon(Icons.format_color_fill, color: _fill ? Colors.blue : null),
+            onPressed: () {
+              setState(() {
+                _fill = true;
+                _eraser = false;
+                _picker = false;
+              });
+            },
+            tooltip: 'Заливка',
+          ),
+        ],
+      ),
     );
   }
 
-  Widget _paletteBar() {
-    final entries = SkinPalette.defaults.entries.toList();
-    return SizedBox(
-      height: 56,
-      child: ListView.separated(
+  Widget _buildPalette() {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 8),
-        itemCount: entries.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 6),
-        itemBuilder: (_, i) {
-          final e = entries[i];
-          final selected = _color.value == e.value.value;
-          return GestureDetector(
-            onTap: () => setState(() => _color = e.value),
-            child: Container(
-              width: 48,
-              decoration: BoxDecoration(
-                color: e.value,
-                border: Border.all(
-                  color: selected ? Colors.white : Colors.black54,
-                  width: selected ? 3 : 1,
+        child: Row(
+          children: [
+            ...SkinPalette.defaults.entries.map((entry) {
+              final isSelected = _color == entry.value && !_eraser && !_picker && !_fill;
+              return GestureDetector(
+                onTap: () {
+                  setState(() {
+                    _color = entry.value;
+                    _eraser = false;
+                    _picker = false;
+                    _fill = false;
+                  });
+                },
+                child: Container(
+                  margin: const EdgeInsets.symmetric(horizontal: 4),
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: entry.value,
+                    border: Border.all(
+                      color: isSelected ? Colors.blue : Colors.grey,
+                      width: isSelected ? 3 : 1,
+                    ),
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: isSelected
+                      ? const Icon(Icons.check, color: Colors.white, size: 20)
+                      : null,
                 ),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              alignment: Alignment.bottomCenter,
-              child: Text(
-                e.key,
-                style: const TextStyle(color: Colors.white, fontSize: 12),
-              ),
+              );
+            }).toList(),
+            IconButton(
+              icon: const Icon(Icons.tag),
+              onPressed: _pickHex,
+              tooltip: 'Ввести HEX',
             ),
-          );
-        },
+          ],
+        ),
       ),
     );
   }
