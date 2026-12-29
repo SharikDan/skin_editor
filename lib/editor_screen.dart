@@ -3,12 +3,15 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
+import 'package:path_provider/path_provider.dart';
 import 'palette.dart';
 import 'pixel_canvas.dart';
 import 'skin_exporter.dart';
 import 'skin_preview_3d.dart';
 import 'uv_schemes.dart';
 import 'skin_ai.dart';
+import 'skin_templates.dart';
+import 'geometry_4d.dart';
 
 class _HistoryEntry {
   final List<List<Color?>> base;
@@ -160,11 +163,9 @@ class _EditorScreenState extends State<EditorScreen> {
     }
   }
 
-  // ✅ 100% НАДЁЖНАЯ КОНВЕРТАЦИЯ В RGBA ДЛЯ IMAGE v4.1.7
-  // Работает напрямую с байтами, избегая удалённых/переименованных методов API
+  // 100% надёжная конвертация в RGBA через raw bytes (image v4.1.7)
   img.Image _ensureRgba(img.Image src) {
     if (src.numChannels == 4) return src;
-    
     final dst = img.Image(width: src.width, height: src.height, numChannels: 4);
     final srcBytes = src.getBytes();
     final dstBytes = dst.getBytes();
@@ -174,29 +175,29 @@ class _EditorScreenState extends State<EditorScreen> {
     if (src.numChannels == 3) {
       int srcIdx = 0;
       for (int i = 0; i < numPixels; i++) {
-        dstBytes[dstIdx++] = srcBytes[srcIdx++]; // R
-        dstBytes[dstIdx++] = srcBytes[srcIdx++]; // G
-        dstBytes[dstIdx++] = srcBytes[srcIdx++]; // B
-        dstBytes[dstIdx++] = 255;                // A
+        dstBytes[dstIdx++] = srcBytes[srcIdx++];
+        dstBytes[dstIdx++] = srcBytes[srcIdx++];
+        dstBytes[dstIdx++] = srcBytes[srcIdx++];
+        dstBytes[dstIdx++] = 255;
       }
     } else if (src.numChannels == 1) {
       int srcIdx = 0;
       for (int i = 0; i < numPixels; i++) {
         final v = srcBytes[srcIdx++];
-        dstBytes[dstIdx++] = v; // R
-        dstBytes[dstIdx++] = v; // G
-        dstBytes[dstIdx++] = v; // B
-        dstBytes[dstIdx++] = 255; // A
+        dstBytes[dstIdx++] = v;
+        dstBytes[dstIdx++] = v;
+        dstBytes[dstIdx++] = v;
+        dstBytes[dstIdx++] = 255;
       }
     } else if (src.numChannels == 2) {
       int srcIdx = 0;
       for (int i = 0; i < numPixels; i++) {
         final v = srcBytes[srcIdx++];
         final a = srcBytes[srcIdx++];
-        dstBytes[dstIdx++] = v; // R
-        dstBytes[dstIdx++] = v; // G
-        dstBytes[dstIdx++] = v; // B
-        dstBytes[dstIdx++] = a; // A
+        dstBytes[dstIdx++] = v;
+        dstBytes[dstIdx++] = v;
+        dstBytes[dstIdx++] = v;
+        dstBytes[dstIdx++] = a;
       }
     }
     return dst;
@@ -211,7 +212,6 @@ class _EditorScreenState extends State<EditorScreen> {
     final decoded = img.decodeImage(bytes);
     if (decoded == null) return;
 
-    // Гарантируем 4 канала (RGBA) для корректной работы с ui.decodeImageFromPixels
     final safeImage = _ensureRgba(decoded);
 
     ui.decodeImageFromPixels(
@@ -258,6 +258,33 @@ class _EditorScreenState extends State<EditorScreen> {
             'AI сгенерировал скин. Доминант: #${analysis.dominantColor.value.toRadixString(16).substring(2).toUpperCase()}',
           ),
         ),
+      );
+    }
+  }
+
+  void _applyNekoTemplate() {
+    final t = SkinTemplates.nekoGirl();
+    setState(() {
+      _base = t.base;
+      _overlay = t.overlay;
+    });
+    _saveState();
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Шаблон Neko Girl применён 🐱')),
+      );
+    }
+  }
+
+  Future<void> _export4dManifest() async {
+    final dir = await getApplicationDocumentsDirectory();
+    final manifest = File('${dir.path}/neko_elements.json');
+    final geometry = File('${dir.path}/geometry.json');
+    await manifest.writeAsString(NekoGeometry.toJson());
+    await geometry.writeAsString(NekoGeometry.toBedrockGeometry());
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('4D-манифест сохранён: ${manifest.path}')),
       );
     }
   }
@@ -455,6 +482,8 @@ class _EditorScreenState extends State<EditorScreen> {
                 case 'hex': _pickHex(); break;
                 case 'preview3d': _show3DPreview(); break;
                 case 'ai': _runAiGeneration(); break;
+                case 'neko': _applyNekoTemplate(); break;
+                case 'geo4d': _export4dManifest(); break;
                 case 'export': _export(); break;
               }
             },
@@ -464,6 +493,8 @@ class _EditorScreenState extends State<EditorScreen> {
               PopupMenuItem(value: 'hex', child: Text('Ввести HEX цвет')),
               PopupMenuItem(value: 'preview3d', child: Text('3D Превью')),
               PopupMenuItem(value: 'ai', child: Text('🧠 AI генерация по референсу')),
+              PopupMenuItem(value: 'neko', child: Text('🐱 Шаблон Neko Girl')),
+              PopupMenuItem(value: 'geo4d', child: Text('4D-манифест (JSON)')),
               PopupMenuItem(value: 'export', child: Text('Экспорт PNG')),
             ],
           ),
