@@ -1,0 +1,19 @@
+name: skin_editor
+description: Minecraft skin editor for Android
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.3.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  image: ^4.1.7
+  path_provider: ^2.1.3
+  file_picker: ^8.0.0
+  flutter_colorpicker: ^1.1.0
+  provider: ^6.1.2
+
+flutter:
+  uses-material-design: true
