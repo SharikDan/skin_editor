@@ -1,5 +1,5 @@
-import 'dart:ui';
 import 'dart:io';
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
@@ -39,7 +39,7 @@ class _EditorScreenState extends State<EditorScreen> {
   bool _showGrid = true;
   bool _showUvTemplate = true;
 
-  img.Image? _referenceImage;
+  ui.Image? _referenceUiImage;
   double _referenceOpacity = 0.5;
 
   final List<_HistoryEntry> _history = [];
@@ -146,7 +146,6 @@ class _EditorScreenState extends State<EditorScreen> {
     final targetLayer = _showOverlay ? _overlay : _base;
     final targetColor = targetLayer[startY][startX];
     
-    // Если целевой цвет уже такой же как текущий, ничего не делаем
     if (targetColor == _color) return;
     
     _floodFill(startX, startY, targetColor, _color, targetLayer);
@@ -175,7 +174,6 @@ class _EditorScreenState extends State<EditorScreen> {
       visited.add(key);
       layer[y][x] = fillColor;
       
-      // 4-связная заливка
       stack.add((x + 1, y));
       stack.add((x - 1, y));
       stack.add((x, y + 1));
@@ -190,9 +188,22 @@ class _EditorScreenState extends State<EditorScreen> {
       final bytes = await File(image.path).readAsBytes();
       final decoded = img.decodeImage(bytes);
       if (decoded != null) {
-        setState(() {
-          _referenceImage = img.copyResize(decoded, width: 64, height: 64);
-        });
+        final resized = img.copyResize(decoded, width: 64, height: 64);
+        
+        // Корректная асинхронная конвертация img.Image в ui.Image
+        ui.decodeImageFromPixels(
+          resized.getBytes(),
+          resized.width,
+          resized.height,
+          ui.PixelFormat.rgba8888,
+          (ui.Image uiImg) {
+            if (mounted) {
+              setState(() {
+                _referenceUiImage = uiImg;
+              });
+            }
+          },
+        );
       }
     }
   }
@@ -274,9 +285,11 @@ class _EditorScreenState extends State<EditorScreen> {
                   _fill = false;
                 });
               } catch (e) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('Неверный формат HEX')),
-                );
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Неверный формат HEX')),
+                  );
+                }
               }
               Navigator.pop(context);
             },
@@ -290,13 +303,17 @@ class _EditorScreenState extends State<EditorScreen> {
   Future<void> _export() async {
     try {
       final file = await SkinExporter.export(base: _base, overlay: _showOverlay ? _overlay : null);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Скин сохранен: ${file.path}')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Скин сохранен: ${file.path}')),
+        );
+      }
     } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Ошибка экспорта: $e')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Ошибка экспорта: $e')),
+        );
+      }
     }
   }
 
@@ -352,11 +369,11 @@ class _EditorScreenState extends State<EditorScreen> {
                   break;
               }
             },
-            itemBuilder: (context) => [
-              const PopupMenuItem(value: 'reference', child: Text('Загрузить референс')),
-              const PopupMenuItem(value: 'opacity', child: Text('Прозрачность референса')),
-              const PopupMenuItem(value: 'hex', child: Text('Ввести HEX цвет')),
-              const PopupMenuItem(value: 'export', child: Text('Экспорт PNG')),
+            itemBuilder: (context) => const [
+              PopupMenuItem(value: 'reference', child: Text('Загрузить референс')),
+              PopupMenuItem(value: 'opacity', child: Text('Прозрачность референса')),
+              PopupMenuItem(value: 'hex', child: Text('Ввести HEX цвет')),
+              PopupMenuItem(value: 'export', child: Text('Экспорт PNG')),
             ],
           ),
         ],
@@ -369,7 +386,7 @@ class _EditorScreenState extends State<EditorScreen> {
                 padding: const EdgeInsets.all(16),
                 child: PixelCanvas(
                   pixels: _showOverlay ? _overlay : _base,
-                  referenceImage: _referenceImage,
+                  referenceImage: _referenceUiImage, // Передаём ui.Image?
                   referenceOpacity: _referenceOpacity,
                   showGrid: _showGrid,
                   showUvTemplate: _showUvTemplate,
