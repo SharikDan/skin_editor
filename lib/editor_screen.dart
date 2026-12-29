@@ -38,7 +38,7 @@ class _EditorScreenState extends State<EditorScreen> {
 
   ui.Image? _referenceUiImage;
   img.Image? _referenceRawImage;
-  double _referenceOpacity = 0.5;
+  double _referenceOpacity = 0.35; // ✅ авто-прозрачность 35%
 
   final List<_HistoryEntry> _history = [];
   final List<_HistoryEntry> _future = [];
@@ -163,7 +163,6 @@ class _EditorScreenState extends State<EditorScreen> {
     }
   }
 
-  // Надёжная конвертация в RGBA через raw bytes (image v4.1.7)
   img.Image _ensureRgba(img.Image src) {
     if (src.numChannels == 4) return src;
     final dst = img.Image(width: src.width, height: src.height, numChannels: 4);
@@ -203,7 +202,7 @@ class _EditorScreenState extends State<EditorScreen> {
     return dst;
   }
 
-  // ✅ АВТО-ИИ: загрузка референса + мгновенный запуск генерации
+  // ✅ Загрузка референса + авто-прозрачность 35% + авто-ИИ
   Future<void> _pickReference() async {
     final picker = ImagePicker();
     final image = await picker.pickImage(source: ImageSource.gallery);
@@ -225,15 +224,15 @@ class _EditorScreenState extends State<EditorScreen> {
           setState(() {
             _referenceUiImage = uiImg;
             _referenceRawImage = safeImage;
+            _referenceOpacity = 0.35; // ✅ авто-прозрачность
           });
-          // Сразу запускаем ИИ после загрузки референса
           _runAiGeneration();
         }
       },
     );
   }
 
-  // ✅ ИИ анализирует референс и генерирует скин
+  // ✅ Семантический ИИ: кожа/волосы/одежда/акцент/тень
   Future<void> _runAiGeneration() async {
     if (_referenceRawImage == null) {
       if (mounted) {
@@ -264,14 +263,15 @@ class _EditorScreenState extends State<EditorScreen> {
     _saveState();
 
     if (mounted) {
-      final hex = analysis.dominantColor.value.toRadixString(16).substring(2).toUpperCase();
-      final contrast = (analysis.contrast * 100).round();
+      final clothHex = analysis.clothing.value.toRadixString(16).substring(2).toUpperCase();
+      final hairHex = analysis.hair.value.toRadixString(16).substring(2).toUpperCase();
+      final skinHex = analysis.skinTone.value.toRadixString(16).substring(2).toUpperCase();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            '✅ AI сгенерировал скин!\nДоминант: #$hex\nКонтраст: $contrast%',
+            '✅ AI: одежда #$clothHex, волосы #$hairHex, кожа #$skinHex',
           ),
-          duration: const Duration(seconds: 3),
+          duration: const Duration(seconds: 4),
         ),
       );
     }
@@ -316,12 +316,13 @@ class _EditorScreenState extends State<EditorScreen> {
             children: [
               Slider(
                 value: opacity,
-                min: 0.1,
+                min: 0.0,
                 max: 1.0,
-                divisions: 9,
+                divisions: 10,
                 label: '${(opacity * 100).round()}%',
                 onChanged: (value) => setDialogState(() => opacity = value),
               ),
+              Text('${(opacity * 100).round()}%'),
             ],
           ),
         ),
@@ -494,6 +495,9 @@ class _EditorScreenState extends State<EditorScreen> {
               switch (value) {
                 case 'reference': _pickReference(); break;
                 case 'opacity': _showOpacityDialog(); break;
+                case 'toggleRef':
+                  setState(() => _referenceOpacity = _referenceOpacity > 0 ? 0.0 : 0.35);
+                  break;
                 case 'hex': _pickHex(); break;
                 case 'preview3d': _show3DPreview(); break;
                 case 'ai': _runAiGeneration(); break;
@@ -505,6 +509,7 @@ class _EditorScreenState extends State<EditorScreen> {
             itemBuilder: (context) => const [
               PopupMenuItem(value: 'reference', child: Text('Загрузить референс')),
               PopupMenuItem(value: 'opacity', child: Text('Прозрачность референса')),
+              PopupMenuItem(value: 'toggleRef', child: Text('Скрыть/показать референс')),
               PopupMenuItem(value: 'hex', child: Text('Ввести HEX цвет')),
               PopupMenuItem(value: 'preview3d', child: Text('3D Превью')),
               PopupMenuItem(value: 'ai', child: Text('🧠 AI генерация по референсу')),
