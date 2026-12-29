@@ -3,11 +3,11 @@ import 'dart:ui';
 import 'package:image/image.dart' as img;
 
 class AiAnalysis {
-  final Color skinTone;   // кожа лица/кистей
-  final Color hair;       // волосы
-  final Color clothing;   // основная одежда
-  final Color accent;     // яркий акцент (глаза, молния, корона)
-  final Color shadow;     // тень
+  final Color skinTone;
+  final Color hair;
+  final Color clothing;
+  final Color accent;
+  final Color shadow;
   final List<Color> palette;
   final double contrast;
 
@@ -67,10 +67,8 @@ class SkinAi {
     final sorted = histogram.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
 
-    // Палитра топ-12 для семантического разбора
     final palette = sorted.take(12).map((e) => e.key).toList();
 
-    // === СЕМАНТИЧЕСКИЙ РАЗБОР ===
     // Кожа: тёплый (r>g>b), светлый (lum 110..235), средняя насыщенность
     int? skin;
     for (final key in palette) {
@@ -144,30 +142,29 @@ class SkinAi {
       }
     }
 
-    // === ГОЛОВА (front 8,8-15,15) ===
+    // ГОЛОВА (front 8,8-15,15)
     fill(8, 8, 15, 15, (x, y) {
-      if (y <= 10) return a.hair;                    // чёлка
-      if (x == 8 || x == 15) return a.hair;          // боковые пряди
-      if ((x == 10 || x == 13) && y == 11) return a.accent; // глаза
-      if ((x == 10 || x == 13) && y == 12) return a.shadow; // тень глаза
-      if ((x == 9 || x == 14) && y == 12) return _mix(a.skinTone, a.accent, 0.35); // румянец
+      if (y <= 10) return a.hair;
+      if (x == 8 || x == 15) return a.hair;
+      if ((x == 10 || x == 13) && y == 11) return a.accent;
+      if ((x == 10 || x == 13) && y == 12) return a.shadow;
+      if ((x == 9 || x == 14) && y == 12) return _mix(a.skinTone, a.accent, 0.35);
       return a.skinTone;
     });
-    // Макушка/затылок/бока — волосы
     fill(8, 0, 15, 7, (x, y) => a.hair);
     fill(16, 0, 23, 7, (x, y) => a.hair);
     fill(0, 8, 7, 15, (x, y) => a.hair);
     fill(16, 8, 23, 15, (x, y) => a.hair);
     fill(24, 8, 31, 15, (x, y) => a.hair);
 
-    // === ТОРС (front 20,20-27,31) ===
+    // ТОРС (front 20,20-27,31)
     fill(20, 20, 27, 31, (x, y) {
-      if (y == 20) return a.accent;                  // воротник
-      if (x == 23 || x == 24) return a.accent;       // молния
-      if (y == 31) return a.shadow;                  // подол
+      if (y == 20) return a.accent;
+      if (x == 23 || x == 24) return a.accent;
+      if (y == 31) return a.shadow;
       return a.clothing;
     });
-    fill(32, 20, 39, 31, (x, y) {                    // спина + «корона» акцентом
+    fill(32, 20, 39, 31, (x, y) {
       if (x >= 34 && x <= 38 && y >= 24 && y <= 26 && ((x + y) % 3 != 0)) return a.accent;
       return a.clothing;
     });
@@ -176,10 +173,10 @@ class SkinAi {
     fill(20, 16, 27, 19, (x, y) => a.clothing);
     fill(28, 16, 35, 19, (x, y) => a.clothing);
 
-    // === РУКИ (правая 40-55, левая 48-63 в зоне 48+) ===
+    // РУКИ
     fill(44, 20, 47, 31, (x, y) {
-      if (y >= 30) return a.skinTone;                // кисть
-      if (y == 24) return a.accent;                  // манжета
+      if (y >= 30) return a.skinTone;
+      if (y == 24) return a.accent;
       return a.clothing;
     });
     fill(40, 20, 43, 31, (x, y) => a.clothing);
@@ -199,12 +196,11 @@ class SkinAi {
     fill(52, 48, 55, 51, (x, y) => a.clothing);
     fill(56, 48, 59, 51, (x, y) => a.clothing);
 
-    // === НОГИ (правая 0-15, левая 16-31 в зоне 48+) ===
-    // «гольфы»: одежда + полоса кожи
+    // НОГИ
     fill(4, 20, 7, 31, (x, y) {
       if (y >= 24 && y <= 25) return a.skinTone;
       if (y >= 28 && y <= 29) return a.skinTone;
-      if (y == 31) return const Color(0xFFFAF3F7);   // подошва
+      if (y == 31) return const Color(0xFFFAF3F7);
       return a.clothing;
     });
     fill(0, 20, 3, 31, (x, y) => a.clothing);
@@ -225,11 +221,7 @@ class SkinAi {
     fill(20, 48, 23, 51, (x, y) => a.clothing);
     fill(24, 48, 27, 51, (x, y) => a.clothing);
 
-    // === OVERLAY-зона головы (32,0-39,7): длинные пряди ===
-    // (overlay рисуется отдельным слоем — вернём его как base-акцент в зоне 40,8)
-    // Здесь оставляем overlay чистым; пряди уже в base.
-
-    // Случайные «пиксели-шум» для пиксель-арт живости (только на торсе)
+    // Случайный шум на торсе для живости
     for (int i = 0; i < 14; i++) {
       final x = 20 + rng.nextInt(8);
       final y = 21 + rng.nextInt(10);
