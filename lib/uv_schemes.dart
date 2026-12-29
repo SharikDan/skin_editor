@@ -1,8 +1,16 @@
 import 'dart:convert';
-import 'dart:ui';
-import 'pixel_canvas.dart';
 
-/// Схема раскладки UV для скина.
+class UvRegion {
+  final double x1, y1, x2, y2;
+  final String label;
+
+  const UvRegion(this.x1, this.y1, this.x2, this.y2, this.label);
+
+  bool contains(int x, int y) {
+    return x >= x1 && x <= x2 && y >= y1 && y <= y2;
+  }
+}
+
 class UvScheme {
   final String name;
   final List<UvRegion> regions;
@@ -12,13 +20,7 @@ class UvScheme {
   String toJson() => jsonEncode({
         'name': name,
         'regions': regions
-            .map((r) => {
-                  'x1': r.x1,
-                  'y1': r.y1,
-                  'x2': r.x2,
-                  'y2': r.y2,
-                  'label': r.label,
-                })
+            .map((r) => {'x1': r.x1, 'y1': r.y1, 'x2': r.x2, 'y2': r.y2, 'label': r.label})
             .toList(),
       });
 
@@ -38,7 +40,6 @@ class UvScheme {
   }
 }
 
-/// Vanilla Minecraft 64×64 схема.
 const vanillaScheme = UvScheme(
   name: 'Vanilla 64×64',
   regions: [
@@ -57,15 +58,11 @@ const vanillaScheme = UvScheme(
   ],
 );
 
-/// Группировка регионов по частям тела.
 const bodyParts = <String, List<String>>{
   'Всё': [
-    'Head base', 'Head overlay',
-    'Torso base', 'Torso overlay',
-    'R-Arm base', 'R-Arm overlay',
-    'L-Arm base', 'L-Arm overlay',
-    'R-Leg base', 'R-Leg overlay',
-    'L-Leg base', 'L-Leg overlay',
+    'Head base', 'Head overlay', 'Torso base', 'Torso overlay',
+    'R-Arm base', 'R-Arm overlay', 'L-Arm base', 'L-Arm overlay',
+    'R-Leg base', 'R-Leg overlay', 'L-Leg base', 'L-Leg overlay',
   ],
   'Голова': ['Head base', 'Head overlay'],
   'Торс': ['Torso base', 'Torso overlay'],

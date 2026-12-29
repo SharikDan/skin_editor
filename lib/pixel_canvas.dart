@@ -2,17 +2,6 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'uv_schemes.dart';
 
-class UvRegion {
-  final double x1, y1, x2, y2;
-  final String label;
-
-  const UvRegion(this.x1, this.y1, this.x2, this.y2, this.label);
-
-  bool contains(int x, int y) {
-    return x >= x1 && x <= x2 && y >= y1 && y <= y2;
-  }
-}
-
 enum DrawMode { pencil, eraser, picker, fill }
 
 class PixelCanvas extends StatefulWidget {
@@ -22,7 +11,7 @@ class PixelCanvas extends StatefulWidget {
   final bool showGrid;
   final bool showUvTemplate;
   final DrawMode drawMode;
-  final List<String>? allowedRegions; // если null — рисует везде
+  final List<String>? allowedRegions;
 
   final Function(int x, int y) onPixelTouched;
   final Function(Color color) onPicked;
@@ -53,7 +42,21 @@ class PixelCanvas extends StatefulWidget {
 class _PixelCanvasState extends State<PixelCanvas> {
   bool _isDrawing = false;
 
-  static const List<UvRegion> uvRegions = vanillaScheme.regions;
+  // Исправлено: жёстко заданный const список, чтобы избежать ошибок компиляции Dart
+  static const List<UvRegion> uvRegions = [
+    UvRegion(0, 0, 7, 7, 'Head base'),
+    UvRegion(32, 0, 39, 7, 'Head overlay'),
+    UvRegion(16, 16, 39, 31, 'Torso base'),
+    UvRegion(16, 32, 39, 47, 'Torso overlay'),
+    UvRegion(40, 16, 47, 31, 'R-Arm base'),
+    UvRegion(40, 32, 47, 47, 'R-Arm overlay'),
+    UvRegion(32, 48, 39, 63, 'L-Arm base'),
+    UvRegion(48, 48, 55, 63, 'L-Arm overlay'),
+    UvRegion(0, 16, 15, 31, 'R-Leg base'),
+    UvRegion(0, 32, 15, 47, 'R-Leg overlay'),
+    UvRegion(16, 48, 31, 63, 'L-Leg base'),
+    UvRegion(0, 48, 15, 63, 'L-Leg overlay'),
+  ];
 
   (int, int)? _pixelAt(Offset localPosition) {
     final size = context.size;
@@ -65,9 +68,7 @@ class _PixelCanvasState extends State<PixelCanvas> {
   }
 
   bool _isInAllowedRegion(int x, int y) {
-    if (widget.allowedRegions == null || widget.allowedRegions!.isEmpty) {
-      return true;
-    }
+    if (widget.allowedRegions == null || widget.allowedRegions!.isEmpty) return true;
     for (final region in uvRegions) {
       if (widget.allowedRegions!.contains(region.label) && region.contains(x, y)) {
         return true;
@@ -83,8 +84,7 @@ class _PixelCanvasState extends State<PixelCanvas> {
 
     switch (widget.drawMode) {
       case DrawMode.picker:
-        final color = widget.pixels[y][x] ?? const Color(0x00000000);
-        widget.onPicked(color);
+        widget.onPicked(widget.pixels[y][x] ?? const Color(0x00000000));
         break;
       case DrawMode.fill:
         widget.onFillRequested?.call(x, y);
@@ -174,7 +174,6 @@ class _PixelPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final pixelSize = size.width / 64;
-
     canvas.drawColor(const Color(0xFF2A2A2A), BlendMode.src);
 
     if (referenceImage != null) {
@@ -187,20 +186,15 @@ class _PixelPainter extends CustomPainter {
       canvas.restore();
     }
 
-    // Пиксели (с учётом allowedRegions — затемняем недоступные)
     for (int y = 0; y < 64; y++) {
       for (int x = 0; x < 64; x++) {
         final color = pixels[y][x];
         if (color != null && color.alpha > 0) {
-          canvas.drawRect(
-            Rect.fromLTWH(x * pixelSize, y * pixelSize, pixelSize, pixelSize),
-            Paint()..color = color,
-          );
+          canvas.drawRect(Rect.fromLTWH(x * pixelSize, y * pixelSize, pixelSize, pixelSize), Paint()..color = color);
         }
       }
     }
 
-    // Затемнение областей вне allowedRegions
     if (allowedRegions != null && allowedRegions!.isNotEmpty) {
       final dimPaint = Paint()..color = Colors.black.withOpacity(0.5);
       for (int y = 0; y < 64; y++) {
@@ -213,10 +207,7 @@ class _PixelPainter extends CustomPainter {
             }
           }
           if (!inRegion) {
-            canvas.drawRect(
-              Rect.fromLTWH(x * pixelSize, y * pixelSize, pixelSize, pixelSize),
-              dimPaint,
-            );
+            canvas.drawRect(Rect.fromLTWH(x * pixelSize, y * pixelSize, pixelSize, pixelSize), dimPaint);
           }
         }
       }
@@ -232,18 +223,12 @@ class _PixelPainter extends CustomPainter {
     }
 
     if (showUvTemplate) {
-      final uvPaint = Paint()
-        ..color = Colors.yellow.withOpacity(0.3)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1;
-
+      final uvPaint = Paint()..color = Colors.yellow.withOpacity(0.3)..style = PaintingStyle.stroke..strokeWidth = 1;
       for (final region in _PixelCanvasState.uvRegions) {
-        final rect = Rect.fromLTWH(
-          region.x1 * pixelSize, region.y1 * pixelSize,
-          (region.x2 - region.x1 + 1) * pixelSize,
-          (region.y2 - region.y1 + 1) * pixelSize,
+        canvas.drawRect(
+          Rect.fromLTWH(region.x1 * pixelSize, region.y1 * pixelSize, (region.x2 - region.x1 + 1) * pixelSize, (region.y2 - region.y1 + 1) * pixelSize),
+          uvPaint,
         );
-        canvas.drawRect(rect, uvPaint);
       }
     }
   }
