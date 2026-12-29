@@ -42,7 +42,6 @@ class PixelCanvas extends StatefulWidget {
 class _PixelCanvasState extends State<PixelCanvas> {
   bool _isDrawing = false;
 
-  // Жёстко заданный const список для избежания ошибок оценки констант в Dart
   static const List<UvRegion> uvRegions = [
     UvRegion(0, 0, 7, 7, 'Head base'),
     UvRegion(32, 0, 39, 7, 'Head overlay'),
@@ -104,13 +103,13 @@ class _PixelCanvasState extends State<PixelCanvas> {
     final pixel = _pixelAt(position);
     if (pixel == null) return;
     final (x, y) = pixel;
-    
+
     if (widget.drawMode == DrawMode.picker || widget.drawMode == DrawMode.fill) {
       _handleTap(position);
       return;
     }
     if (!_isInAllowedRegion(x, y)) return;
-    
+
     setState(() => _isDrawing = true);
     widget.onStrokeStart();
     widget.onPixelTouched(x, y);
@@ -150,6 +149,12 @@ class _PixelCanvasState extends State<PixelCanvas> {
             showUvTemplate: widget.showUvTemplate && widget.showGrid,
             allowedRegions: widget.allowedRegions,
           ),
+          child: Container(
+            decoration: BoxDecoration(
+              border: Border.all(color: const Color(0xFFFF003C), width: 2),
+              borderRadius: BorderRadius.circular(4),
+            ),
+          ),
         ),
       ),
     );
@@ -176,31 +181,35 @@ class _PixelPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final pixelSize = size.width / 64;
+
+    // Фон
     canvas.drawColor(const Color(0xFF2A2A2A), BlendMode.src);
 
-    // УМНОЕ МАСШТАБИРОВАНИЕ РЕФЕРЕНСА (сохраняет оригинальное качество)
+    // Референс (умное масштабирование с сохранением качества)
     if (referenceImage != null) {
       canvas.save();
       final scaleX = size.width / referenceImage!.width;
       final scaleY = size.height / referenceImage!.height;
       final scale = scaleX < scaleY ? scaleX : scaleY;
-      
+
       canvas.scale(scale, scale);
-      
+
       final offsetX = (size.width / scale - referenceImage!.width) / 2.0;
       final offsetY = (size.height / scale - referenceImage!.height) / 2.0;
-      
+
       final rect = Rect.fromLTWH(
-        offsetX, offsetY, referenceImage!.width.toDouble(), referenceImage!.height.toDouble()
+        offsetX, offsetY,
+        referenceImage!.width.toDouble(),
+        referenceImage!.height.toDouble(),
       );
-      
+
       canvas.saveLayer(rect, Paint()..color = Colors.white.withOpacity(referenceOpacity));
       canvas.drawImage(referenceImage!, Offset(offsetX, offsetY), Paint());
-      canvas.restore(); // закрываем saveLayer
-      canvas.restore(); // закрываем scale
+      canvas.restore();
+      canvas.restore();
     }
 
-    // Отрисовка пикселей
+    // Пиксели
     for (int y = 0; y < 64; y++) {
       for (int x = 0; x < 64; x++) {
         final color = pixels[y][x];
@@ -237,7 +246,9 @@ class _PixelPainter extends CustomPainter {
 
     // Сетка
     if (showGrid) {
-      final gridPaint = Paint()..color = Colors.white.withOpacity(0.15)..strokeWidth = 0.5;
+      final gridPaint = Paint()
+        ..color = Colors.white.withOpacity(0.15)
+        ..strokeWidth = 0.5;
       for (int i = 0; i <= 64; i++) {
         final pos = i * pixelSize;
         canvas.drawLine(Offset(pos, 0), Offset(pos, size.height), gridPaint);
@@ -247,12 +258,17 @@ class _PixelPainter extends CustomPainter {
 
     // UV-шаблон
     if (showUvTemplate) {
-      final uvPaint = Paint()..color = Colors.yellow.withOpacity(0.4)..style = PaintingStyle.stroke..strokeWidth = 1.5;
+      final uvPaint = Paint()
+        ..color = Colors.yellow.withOpacity(0.4)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5;
       for (final region in _PixelCanvasState.uvRegions) {
         canvas.drawRect(
           Rect.fromLTWH(
-            region.x1 * pixelSize, region.y1 * pixelSize,
-            (region.x2 - region.x1 + 1) * pixelSize, (region.y2 - region.y1 + 1) * pixelSize,
+            region.x1 * pixelSize,
+            region.y1 * pixelSize,
+            (region.x2 - region.x1 + 1) * pixelSize,
+            (region.y2 - region.y1 + 1) * pixelSize,
           ),
           uvPaint,
         );
@@ -261,5 +277,8 @@ class _PixelPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _PixelPainter oldDelegate) => true;
+  bool shouldRepaint(covariant _PixelPainter oldDelegate) {
+    // Всегда перерисовываем — пиксели мутируют на месте
+    return true;
+  }
 }

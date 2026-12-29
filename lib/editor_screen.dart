@@ -163,7 +163,7 @@ class _EditorScreenState extends State<EditorScreen> {
     }
   }
 
-  // 100% надёжная конвертация в RGBA через raw bytes (image v4.1.7)
+  // Надёжная конвертация в RGBA через raw bytes (image v4.1.7)
   img.Image _ensureRgba(img.Image src) {
     if (src.numChannels == 4) return src;
     final dst = img.Image(width: src.width, height: src.height, numChannels: 4);
@@ -203,11 +203,12 @@ class _EditorScreenState extends State<EditorScreen> {
     return dst;
   }
 
+  // ✅ АВТО-ИИ: загрузка референса + мгновенный запуск генерации
   Future<void> _pickReference() async {
     final picker = ImagePicker();
     final image = await picker.pickImage(source: ImageSource.gallery);
     if (image == null) return;
-    
+
     final bytes = await File(image.path).readAsBytes();
     final decoded = img.decodeImage(bytes);
     if (decoded == null) return;
@@ -225,11 +226,14 @@ class _EditorScreenState extends State<EditorScreen> {
             _referenceUiImage = uiImg;
             _referenceRawImage = safeImage;
           });
+          // Сразу запускаем ИИ после загрузки референса
+          _runAiGeneration();
         }
       },
     );
   }
 
+  // ✅ ИИ анализирует референс и генерирует скин
   Future<void> _runAiGeneration() async {
     if (_referenceRawImage == null) {
       if (mounted) {
@@ -240,6 +244,12 @@ class _EditorScreenState extends State<EditorScreen> {
       return;
     }
 
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('🧠 AI анализирует референс...')),
+      );
+    }
+
     final analysis = SkinAi.analyze(_referenceRawImage!);
     final generated = SkinAi.generate(
       analysis: analysis,
@@ -248,15 +258,20 @@ class _EditorScreenState extends State<EditorScreen> {
       seed: DateTime.now().millisecondsSinceEpoch,
     );
 
-    setState(() { _base = generated; });
+    setState(() {
+      _base = generated;
+    });
     _saveState();
 
     if (mounted) {
+      final hex = analysis.dominantColor.value.toRadixString(16).substring(2).toUpperCase();
+      final contrast = (analysis.contrast * 100).round();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'AI сгенерировал скин. Доминант: #${analysis.dominantColor.value.toRadixString(16).substring(2).toUpperCase()}',
+            '✅ AI сгенерировал скин!\nДоминант: #$hex\nКонтраст: $contrast%',
           ),
+          duration: const Duration(seconds: 3),
         ),
       );
     }
